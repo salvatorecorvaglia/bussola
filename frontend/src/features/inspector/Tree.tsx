@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type * as api from "../api/generated.ts";
+import type * as api from "../../api/generated.ts";
 import { Abi } from "./Abi.tsx";
 import { Fields } from "./Fields.tsx";
 export function Tree({ t, depth = 0 }: { t: api.Transaction; depth?: number }) {

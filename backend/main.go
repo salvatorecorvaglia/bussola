@@ -34,22 +34,33 @@ func main() {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	srvHandler := handler(cfg, nil)
-	srv := http.Server{BaseContext: func(net.Listener) context.Context { return ctx }, Addr: cfg.Listen, Handler: srvHandler, ReadHeaderTimeout: 5 * time.Second, WriteTimeout: 30 * time.Second, ReadTimeout: 10 * time.Second, IdleTimeout: 60 * time.Second}
-	drained := make(chan struct{})
+	listener, err := net.Listen("tcp", cfg.Listen)
+	if err != nil {
+		log.Fatal(err)
+	}
+	if err = serve(ctx, listener, handler(cfg, nil)); err != nil {
+		log.Fatal(err)
+	}
+}
+func serve(ctx context.Context, listener net.Listener, srvHandler http.Handler) error {
+	ctx, cancelServer := context.WithCancel(ctx)
+	defer cancelServer()
+	srv := http.Server{BaseContext: func(net.Listener) context.Context { return ctx }, Handler: srvHandler, ReadHeaderTimeout: 5 * time.Second, WriteTimeout: 30 * time.Second, ReadTimeout: 10 * time.Second, IdleTimeout: 60 * time.Second}
+	drained := make(chan error, 1)
 	go func() {
-		defer close(drained)
+
 		<-ctx.Done()
 		deadline, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
-		if err := srv.Shutdown(deadline); err != nil {
-			log.Print(err)
-		}
+		drained <- srv.Shutdown(deadline)
 	}()
-	if e := srv.ListenAndServe(); e != http.ErrServerClosed {
-		log.Fatal(e)
+	err := srv.Serve(listener)
+	cancelServer()
+	shutdownErr := <-drained
+	if err != http.ErrServerClosed {
+		return err
 	}
-	<-drained
+	return shutdownErr
 }
 
 func handler(cfg config.Config, transport http.RoundTripper) http.Handler {
@@ -59,7 +70,7 @@ func handler(cfg config.Config, transport http.RoundTripper) http.Handler {
 		services[name] = explorer.New(source, name, cfg.Signatures[name])
 	}
 	mux := http.NewServeMux()
-	mux.Handle("/api/", api.New(services, cfg.RequestsPerSecond))
+	mux.Handle("/api/", api.WithPeers(services, cfg.RequestsPerSecond, cfg.StreamsPerPeer, cfg.TrustedProxies))
 	sub, _ := fs.Sub(web, "web")
 	files := http.FileServerFS(sub)
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {

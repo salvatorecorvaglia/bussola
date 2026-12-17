@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -23,20 +24,47 @@ func openStream(t *testing.T, h http.Handler, w http.ResponseWriter, path string
 	t.Helper()
 	ctx, cancel := context.WithCancel(t.Context())
 	req := httptest.NewRequestWithContext(ctx, "GET", path, nil)
-	go h.ServeHTTP(w, req)
-	return cancel
+	done := make(chan struct{})
+	go func() { defer close(done); h.ServeHTTP(w, req) }()
+	return func() { cancel(); <-done }
 }
 
 func streamHandler(s explorer.Service) http.Handler {
 	return api.New(map[string]explorer.Service{"mainnet": s}, 1000)
 }
 
+type handshake struct {
+	flushed bool
+	header  http.Header
+}
+type streamRecorder struct {
+	*httptest.ResponseRecorder
+	mu      sync.Mutex
+	initial handshake
+}
+
+func newRecorder() *streamRecorder { return &streamRecorder{ResponseRecorder: httptest.NewRecorder()} }
+func (w *streamRecorder) Write(p []byte) (int, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.ResponseRecorder.Write(p)
+}
+func (w *streamRecorder) WriteString(p string) (int, error) { return w.Write([]byte(p)) }
+func (w *streamRecorder) Flush() {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.ResponseRecorder.Flush()
+	w.initial = handshake{w.Flushed, w.Header().Clone()}
+}
+func (w *streamRecorder) handshake() handshake { w.mu.Lock(); defer w.mu.Unlock(); return w.initial }
+func (w *streamRecorder) snapshot() string     { w.mu.Lock(); defer w.mu.Unlock(); return w.Body.String() }
+
 // Read the recorder only after all writers have blocked in the simulated clock.
-func streamRounds(t *testing.T, w *httptest.ResponseRecorder) string {
+func streamRounds(t *testing.T, w *streamRecorder) string {
 	t.Helper()
 	synctest.Wait()
 	var rounds []string
-	for _, line := range strings.Split(w.Body.String(), "\n") {
+	for _, line := range strings.Split(w.snapshot(), "\n") {
 		if data, ok := strings.CutPrefix(line, "data: "); ok {
 			var msg struct{ Round string }
 			if err := json.Unmarshal([]byte(data), &msg); err != nil {
@@ -57,13 +85,13 @@ func TestStreamSharedPolling(t *testing.T) {
 			}
 			return newFeed(int(polls.Load()), 1).read(path)
 		}))
-		first, second := httptest.NewRecorder(), httptest.NewRecorder()
+		first, second := newRecorder(), newRecorder()
 		stopFirst := openStream(t, h, first, streamPath)
 		defer stopFirst()
 		if got := streamRounds(t, first); got != "1" {
 			t.Fatalf("first frame %q", got)
 		}
-		if !first.Flushed || first.Header().Get("Content-Type") != "text/event-stream" || first.Header().Get("X-Accel-Buffering") != "no" || !strings.HasPrefix(first.Body.String(), streamRetry+"data: ") {
+		if !first.handshake().flushed || first.handshake().header.Get("Content-Type") != "text/event-stream" || first.handshake().header.Get("X-Accel-Buffering") != "no" || !strings.HasPrefix(first.snapshot(), streamRetry+"data: ") {
 			t.Fatal("invalid SSE handshake")
 		}
 		stopSecond := openStream(t, h, second, streamPath+"?network=mainnet")
@@ -87,7 +115,7 @@ func TestStreamSharedPolling(t *testing.T) {
 		if polls.Load() != 3 {
 			t.Fatal("polling continued without subscribers")
 		}
-		next := httptest.NewRecorder()
+		next := newRecorder()
 		defer openStream(t, h, next, streamPath)()
 		if got := streamRounds(t, next); got != "4" {
 			t.Fatalf("replayed previous generation: %q", got)
@@ -97,20 +125,21 @@ func TestStreamSharedPolling(t *testing.T) {
 
 func TestStreamUnavailableRecovery(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		offline := true
+		var offline atomic.Bool
+		offline.Store(true)
 		h := streamHandler(dashboardService(func(_ context.Context, path string) (ledger.Record, int) {
-			if offline {
+			if offline.Load() {
 				return nil, 503
 			}
 			return newFeed(9, 1).read(path)
 		}))
-		w := httptest.NewRecorder()
+		w := newRecorder()
 		defer openStream(t, h, w, streamPath)()
 		synctest.Wait()
-		if w.Body.String() != streamRetry+"event: unavailable\ndata: {}\n\n" {
-			t.Fatalf("unexpected failure event %q", w.Body.String())
+		if w.snapshot() != streamRetry+"event: unavailable\ndata: {}\n\n" {
+			t.Fatalf("unexpected failure event %q", w.snapshot())
 		}
-		offline = false
+		offline.Store(false)
 		time.Sleep(3500 * time.Millisecond)
 		if got := streamRounds(t, w); got != ",9" {
 			t.Fatalf("missing recovery frame %q", got)
@@ -126,19 +155,19 @@ func TestStreamHeartbeatAndCancellation(t *testing.T) {
 			canceled.Store(ctx.Err() == context.Canceled)
 			return nil, 504
 		}))
-		w := httptest.NewRecorder()
+		w := newRecorder()
 		stop := openStream(t, h, w, streamPath)
 		defer stop()
 		synctest.Wait()
 		time.Sleep(10*time.Second - time.Nanosecond)
 		synctest.Wait()
-		if w.Body.String() != streamRetry {
+		if w.snapshot() != streamRetry {
 			t.Fatal("early heartbeat")
 		}
 		time.Sleep(time.Nanosecond)
 		synctest.Wait()
-		if w.Body.String() != streamRetry+": keepalive\n\n" {
-			t.Fatalf("heartbeat: %q", w.Body.String())
+		if w.snapshot() != streamRetry+": keepalive\n\n" {
+			t.Fatalf("heartbeat: %q", w.snapshot())
 		}
 		stop()
 		synctest.Wait()
@@ -149,7 +178,7 @@ func TestStreamHeartbeatAndCancellation(t *testing.T) {
 }
 
 type slowStream struct {
-	*httptest.ResponseRecorder
+	*streamRecorder
 	release chan struct{}
 }
 
@@ -157,7 +186,7 @@ func (w *slowStream) Write(p []byte) (int, error) {
 	if strings.HasPrefix(string(p), "data: ") {
 		<-w.release
 	}
-	return w.ResponseRecorder.Write(p)
+	return w.streamRecorder.Write(p)
 }
 
 func TestStreamSlowSubscriber(t *testing.T) {
@@ -169,10 +198,10 @@ func TestStreamSlowSubscriber(t *testing.T) {
 			}
 			return newFeed(round, 1).read(path)
 		}))
-		slow := &slowStream{httptest.NewRecorder(), make(chan struct{})}
+		slow := &slowStream{newRecorder(), make(chan struct{})}
 		defer openStream(t, h, slow, streamPath)()
 		synctest.Wait()
-		fast := httptest.NewRecorder()
+		fast := newRecorder()
 		defer openStream(t, h, fast, streamPath)()
 		synctest.Wait()
 		for range 3 {
@@ -183,7 +212,7 @@ func TestStreamSlowSubscriber(t *testing.T) {
 		if got := streamRounds(t, fast); got != "1,2,3,4" {
 			t.Errorf("fast subscriber got %q", got)
 		}
-		if got := streamRounds(t, slow.ResponseRecorder); got != "1,4" {
+		if got := streamRounds(t, slow.streamRecorder); got != "1,4" {
 			t.Errorf("queued stale frames: %q", got)
 		}
 	})
@@ -199,21 +228,21 @@ func TestStreamCapacity(t *testing.T) {
 			}
 		}()
 		for range 512 {
-			stops = append(stops, openStream(t, h, httptest.NewRecorder(), streamPath))
+			stops = append(stops, openStream(t, h, newRecorder(), streamPath))
 		}
 		synctest.Wait()
-		w := httptest.NewRecorder()
+		w := newRecorder()
 		h.ServeHTTP(w, httptest.NewRequest("GET", streamPath, nil))
 		var body ledger.Record
 		if w.Code != 503 || json.Unmarshal(w.Body.Bytes(), &body) != nil || body["code"] != float64(503) || body["error"] != "stream capacity reached" {
-			t.Fatalf("unexpected overload response %d %s", w.Code, w.Body.String())
+			t.Fatalf("unexpected overload response %d %s", w.Code, w.snapshot())
 		}
 		stops[0]()
 		synctest.Wait()
-		replacement := httptest.NewRecorder()
+		replacement := newRecorder()
 		defer openStream(t, h, replacement, streamPath)()
 		synctest.Wait()
-		if replacement.Body.String() != streamRetry {
+		if replacement.snapshot() != streamRetry {
 			t.Error("disconnected slot not reclaimed")
 		}
 	})
@@ -270,4 +299,37 @@ func TestStreamWriteFailure(t *testing.T) {
 			})
 		})
 	}
+}
+
+func TestCompactStreamCompatibility(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var polls atomic.Int32
+		f := newFeed(7, 1)
+		h := streamHandler(dashboardService(func(_ context.Context, path string) (ledger.Record, int) {
+			if path == "/v2/status" {
+				polls.Add(1)
+			}
+			if path == "/v2/blocks/7" {
+				tx := ledger.Record{"id": strings.Repeat("A", 52), "sender": zeroAddress, "tx-type": "pay", "confirmed-round": "7", "note": strings.Repeat("x", 8192), "inner-txns": []any{ledger.Record{"tx-type": "pay"}}}
+				return ledger.Record{"transactions": []any{tx}}, 200
+			}
+			return f.read(path)
+		}))
+		compact, full := newRecorder(), newRecorder()
+		defer openStream(t, h, compact, streamPath+"?view=compact")()
+		synctest.Wait()
+		defer openStream(t, h, full, streamPath)()
+		synctest.Wait()
+		small, large := compact.snapshot(), full.snapshot()
+		t.Logf("compact=%d full=%d", len(small), len(large))
+		if polls.Load() != 1 || !strings.Contains(large, "inner-txns") || strings.Contains(small, "inner-txns") || len(small) >= len(large)/4 {
+			t.Fatal("stream projection or shared polling failed")
+		}
+		for _, field := range []string{"id", "sender", "tx-type", "operation", "confirmed-round"} {
+			if !strings.Contains(small, `"`+field+`"`) {
+				t.Fatal(field)
+			}
+		}
+		apiRequest(t, h, "GET", "dashboard/stream?view=bad", "", 400)
+	})
 }

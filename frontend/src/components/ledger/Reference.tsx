@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
+import { Button } from "../../components/ui/Controls.tsx";
 export function Ref({ id, to }: { id: string; to?: string }) {
 	const { search } = useLocation();
 	const [msg, set] = useState("⧉");
@@ -13,21 +14,26 @@ export function Ref({ id, to }: { id: string; to?: string }) {
 	return (
 		<span className="hash" title={id}>
 			{to ? <Link to={to + search}>{label}</Link> : label}
-			<button
+			<Button
 				type="button"
 				aria-label={`Copy ${id}`}
-				aria-live="polite"
 				onClick={async () => {
 					try {
 						await navigator.clipboard.writeText(id);
-						set("✓");
+						set("Copied");
 					} catch {
-						set("Failed");
+						set("Copy failed");
 					}
 				}}
 			>
-				{msg}
-			</button>
+				⧉
+			</Button>
+			<span
+				role="status"
+				className={msg === "Copy failed" ? "copy-error" : undefined}
+			>
+				{msg === "⧉" ? "" : msg}
+			</span>
 		</span>
 	);
 }

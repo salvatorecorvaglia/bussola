@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import * as api from "../api/generated.ts";
-import { ApiFailure, execute } from "../api/transport.ts";
+import * as api from "../../api/generated.ts";
+import { ApiFailure, execute } from "../../api/transport.ts";
+import { Button } from "../../components/ui/Controls.tsx";
 export function Abi({ args }: { args: string[] }) {
 	const [result, set] = useState("");
 	const pending = useRef<AbortController | null>(null);
@@ -35,7 +36,7 @@ export function Abi({ args }: { args: string[] }) {
 				aria-label="ARC-4 signature"
 				placeholder="method(uint64)void"
 			/>
-			<button type="submit">Decode</button>
+			<Button type="submit">Decode</Button>
 			<output>{result}</output>
 		</form>
 	);

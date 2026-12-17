@@ -14,7 +14,7 @@ and code changes are all welcome.
 
 ## Requirements
 
-- Go 1.26.4
+- Go 1.26.12
 - Node.js 24
 - pnpm 12.23.0
 
@@ -83,12 +83,15 @@ Run the test suite and API client check from the project root:
 `tests/run.sh` runs:
 
 - Node tests matching `tests/*.test.mjs`
-- `go vet` with the test overlay
+- `go vet`
 - Go tests with `-race` and coverage written to `.cache/tests.out`
 
-New Go test files must be placed in `tests/` and registered in
-[tests/overlay.json](tests/overlay.json) so the runner includes them. Running
-`go test ./...` directly in `backend/` skips the overlay tests.
+
+All test sources live in `tests/`. Use `./tests/run.sh` from the repository root.
+It discovers `tests/*_test.go` and creates a temporary Go overlay so tests can
+access the backend package. Plain `go test ./...` in `backend/` skips these tests.
+Frontend unit, browser and contract suites live in `tests/frontend/` and use
+the dependencies installed in `frontend/`.
 
 To run a focused Go test, pass arguments to the runner, for example
 `./tests/run.sh -run TestAPIValidation`. Arguments are forwarded to `go test`,
@@ -100,18 +103,68 @@ in [frontend/biome.json](frontend/biome.json):
 ```sh
 cd frontend
 pnpm exec biome check .
+(cd ../tests && ../frontend/node_modules/.bin/biome check frontend go-overlay.mjs)
 ```
-
-**Build note:** `pnpm build` currently fails its TypeScript check with TS2882
-for the CSS import in `src/main.tsx`. Until that
-is fixed, verify the production frontend build with:
 
 ```sh
 cd frontend
 pnpm check:api
-pnpm exec tsc --noEmit --types vite/client
-pnpm exec vite build
+pnpm build
 ```
+
+## Release checks
+
+Run the following from the repository root with Docker running.
+
+```sh
+./tests/run.sh -race -count=3
+(cd backend && govulncheck ./...)
+(cd frontend && pnpm build && pnpm test && pnpm test:contract && pnpm audit --audit-level high)
+(cd frontend && pnpm exec playwright install && pnpm test:browser --browser=all)
+docker build --no-cache -t bussola:local-audit .
+./tests/container.sh
+```
+
+The smoke test starts a provider fixture and Nginx on an isolated
+Docker network, checks health, readiness, dashboard, SPA fallback, immutable
+assets and two consecutive frames from both SSE views, then stops the service. To check a running deployment against
+its configured upstreams separately, run
+`./tests/provider-smoke.sh http://localhost:8080 testnet`.
+
+For base image updates, review the candidate release and inspect the multi-platform
+digest with `docker buildx imagetools inspect IMAGE:TAG`. Replace the matching
+Dockerfile tag and digest together. Update the Nginx pin in `tests/container.sh` the same way. Keep the Go version aligned with
+`backend/go.mod` and rerun the release checks.
+
+### Performance and coverage
+
+```sh
+./tests/run.sh
+(cd backend && go tool cover -func=../.cache/tests.out)
+./tests/run.sh -run '^$' -bench . -benchmem
+BUSSOLA_LOAD=1 ./tests/run.sh -count=1 -v -run TestColdRetention
+BUSSOLA_LOAD=long ./tests/run.sh -count=1 -v -run TestSustainedLoad -o ../.cache/load.test -memprofile=../.cache/heap.out
+(cd backend && go tool pprof -top ../.cache/load.test ../.cache/heap.out)
+```
+
+The retention check fills 32 MiB with short-lived entries, then checks that
+traffic on a different key releases the expired data. The load test reports
+p50, p95 and p99 request latency, heap and goroutine counts over 60 five-second
+cycles (24 with `BUSSOLA_LOAD=1`)
+of eight concurrent readers rotating through 4,096 block identifiers. Compare
+post-GC samples after warm-up. The test uses an in-memory provider.
+The dashboard benchmark adds a 1 ms delay per block. The initial local
+measurement was 6.42 ms per refresh, with a 91.5% project coverage baseline
+and a production JavaScript bundle of 87.43 kB gzipped.
+
+## Frontend organization
+
+Keep route selection and preference handling in `frontend/src/app/`. Place
+dashboard, account, search and inspector behavior in `features/`, shared ledger
+components in `components/ledger/` and generic controls in `components/ui/`.
+Styles are loaded through `styles/index.css` in token, base and component order.
+The browser suite runs axe checks at 360 and 1280 pixels on dashboard, account
+and block fixtures. Manual assistive-technology checks are still useful.
 
 ## Code style
 

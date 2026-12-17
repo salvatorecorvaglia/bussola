@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"regexp"
 	"sync"
+	"time"
 )
 
 var filterPattern = regexp.MustCompile("^(pay|axfer|appl|acfg|keyreg|afrz)$")
@@ -42,14 +43,21 @@ func (n Service) account(ctx context.Context, id, path string, q Lookup) (ledger
 	}
 	v, c := n.get(ctx, "INDEXER", path, 15)
 	if c == 200 && q.Collection == "assets" {
-		if !n.enrich(ctx, ledger.List(v["assets"])) {
+		budget := 1500 * time.Millisecond
+		if deadline, ok := ctx.Deadline(); ok {
+			budget = min(budget, time.Until(deadline)/2)
+		}
+		optional, cancel := context.WithTimeout(ctx, budget)
+		defer cancel()
+		n.enrich(optional, ledger.List(v["assets"]))
+		if ctx.Err() != nil {
 			return nil, 504
 		}
 	}
 	return v, c
 }
 
-func (n Service) enrich(ctx context.Context, holdings []any) bool {
+func (n Service) enrich(ctx context.Context, holdings []any) {
 	groups := map[string][]ledger.Record{}
 	for _, raw := range holdings {
 		h := ledger.Object(raw)
@@ -65,7 +73,7 @@ func (n Service) enrich(ctx context.Context, holdings []any) bool {
 		case slots <- struct{}{}:
 		case <-ctx.Done():
 			wg.Wait()
-			return false
+			return
 		}
 		wg.Go(func() {
 			defer func() { <-slots }()
@@ -76,5 +84,4 @@ func (n Service) enrich(ctx context.Context, holdings []any) bool {
 		})
 	}
 	wg.Wait()
-	return ctx.Err() == nil
 }

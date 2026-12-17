@@ -17,7 +17,7 @@ func Uint(x any) uint64 { v, _ := strconv.ParseUint(Text(x), 10, 64); return v }
 
 func CheckedUint(x any) (uint64, bool) {
 	s, ok := x.(string)
-	if !ok {
+	if !ok || len(s) > 20 {
 		return 0, false
 	}
 	n, err := strconv.ParseUint(s, 10, 64)

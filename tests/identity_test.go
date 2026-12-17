@@ -47,7 +47,7 @@ func TestLookupIdentity(t *testing.T) {
 					if fallback && calls == 2 {
 						host = "fallback.invalid"
 					}
-					if r.URL.Host != host || r.URL.Path != "/v2"+path {
+					if r.URL.Host != host || r.URL.Path != "/v2"+strings.Replace(path, "/blocks/007", "/blocks/7", 1) {
 						t.Fatalf("unexpected provider request %s", r.URL)
 					}
 					id := tc.correct

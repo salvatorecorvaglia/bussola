@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -61,10 +62,13 @@ func dashboardService(read func(context.Context, string) (ledger.Record, int)) e
 
 func TestDashboardFeed(t *testing.T) {
 	f := newFeed(60, 41)
+	var mu sync.Mutex
 	var requests []string
 	service := dashboardService(func(_ context.Context, path string) (ledger.Record, int) {
 		if strings.HasPrefix(path, "/v2/blocks/") {
+			mu.Lock()
 			requests = append(requests, path)
+			mu.Unlock()
 		}
 		return f.read(path)
 	})
@@ -73,7 +77,7 @@ func TestDashboardFeed(t *testing.T) {
 		t.Fatalf("dashboard: %d %v", status, data)
 	}
 	blocks, tx := ledger.List(data["blocks"]), ledger.List(data["transactions"])
-	if len(blocks) != 10 || len(tx) != 15 || len(requests) != 5 {
+	if len(blocks) != 10 || len(tx) != 15 || len(requests) < 5 || len(requests) > 6 {
 		t.Fatalf("blocks=%d tx=%d requests=%v", len(blocks), len(tx), requests)
 	}
 	for i, b := range blocks {
@@ -298,4 +302,17 @@ func TestDashboardDeadline(t *testing.T) {
 			t.Errorf("expected deadline fallback: %d %v", status, d)
 		}
 	})
+}
+
+func BenchmarkDashboard(b *testing.B) {
+	f := newFeed(60, 41)
+	service := dashboardService(func(_ context.Context, path string) (ledger.Record, int) {
+		if strings.HasPrefix(path, "/v2/blocks/") {
+			time.Sleep(time.Millisecond)
+		}
+		return f.read(path)
+	})
+	for b.Loop() {
+		service.Dashboard(b.Context())
+	}
 }

@@ -1,8 +1,6 @@
-import { type Network, networkValues } from "./generated.ts";
-
-export function networkOf(search: string): Network {
-	const name = new URLSearchParams(search).get("network");
-	return networkValues.find((value) => value === name) ?? networkValues[0];
+import type { Network } from "./generated.ts";
+export function networkQuery(network: Network) {
+	return `?network=${network}`;
 }
 export function segment(value: string) {
 	if (value === "." || value === ".." || !value) return "%00";
@@ -22,22 +20,29 @@ export class ApiFailure extends Error {
 		this.status = status;
 	}
 }
-export type RequestSpec<T> = { url: string; body?: string; result?: T };
+export type RequestSpec<T> = {
+	url: string;
+	validate: (value: unknown) => value is T;
+	body?: string;
+	result?: T;
+};
 export function request<T>(
 	path: string,
 	query: Record<string, string | undefined>,
+	validate: (value: unknown) => value is T,
 	payload?: unknown,
 ): RequestSpec<T> {
 	const params = new URLSearchParams();
 	for (const [key, value] of Object.entries(query))
 		if (value !== undefined) params.set(key, value);
 	return {
+		validate,
 		url: params.size ? `${path}?${params}` : path,
 		body: JSON.stringify(payload),
 	};
 }
 export async function execute<T>(
-	{ url, body }: RequestSpec<T>,
+	{ url, body, validate }: RequestSpec<T>,
 	signal?: AbortSignal,
 ): Promise<T> {
 	const response = await fetch(url, {
@@ -47,13 +52,20 @@ export async function execute<T>(
 		headers: body === undefined ? {} : { "Content-Type": "application/json" },
 	});
 	if (!response.ok) throw new ApiFailure(response.status);
-	return response.json();
+	const value: unknown = await response.json();
+	if (!validate(value)) throw new ApiFailure(502);
+	return value;
 }
 
-export type StreamSpec<T> = { streamURL: string; event?: T };
+export type StreamSpec<T> = {
+	streamURL: string;
+	validate: (value: unknown) => value is T;
+	event?: T;
+};
 export function streamRequest<T>(
 	path: string,
 	query: Record<string, string | undefined>,
+	validate: (value: unknown) => value is T,
 ): StreamSpec<T> {
-	return { streamURL: request(path, query).url };
+	return { validate, streamURL: request(path, query, validate).url };
 }

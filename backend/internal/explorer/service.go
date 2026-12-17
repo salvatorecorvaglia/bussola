@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"sort"
 	"strconv"
+	"time"
 )
 
 type Source interface {
@@ -45,6 +46,9 @@ type Lookup struct {
 
 func (n Service) Lookup(ctx context.Context, q Lookup) (ledger.Record, int) {
 	id := q.ID
+	if len(id) > 253 || len(q.Cursor) > ledger.MaxCursor {
+		return nil, 400
+	}
 	path := "/v2/" + q.Resource + "/" + id
 	switch q.Resource {
 	case "nfd":
@@ -56,13 +60,13 @@ func (n Service) Lookup(ctx context.Context, q Lookup) (ledger.Record, int) {
 			return nil, c
 		}
 		a := ledger.Text(v["depositAccount"])
-		if v["expired"] == true || !decoder.Valid(a, true) {
-			return nil, 404
+		if status := ledger.Resolution(id, v, time.Now()); status != 200 {
+			return nil, status
 		}
 		return ledger.Record{"address": a}, 200
 	case "groups":
 		b, e := base64.RawURLEncoding.DecodeString(id)
-		if e != nil || len(b) != 32 {
+		if e != nil || len(b) != 32 || base64.RawURLEncoding.EncodeToString(b) != id {
 			return nil, 400
 		}
 		g := base64.StdEncoding.EncodeToString(b)
@@ -93,9 +97,11 @@ func (n Service) Lookup(ctx context.Context, q Lookup) (ledger.Record, int) {
 	case "accounts":
 		return n.account(ctx, id, path, q)
 	case "assets", "applications", "blocks":
-		if _, err := strconv.ParseUint(id, 10, 64); err != nil {
+		number, err := strconv.ParseUint(id, 10, 64)
+		if len(id) > 20 || err != nil {
 			return nil, 400
 		}
+		path = "/v2/" + q.Resource + "/" + strconv.FormatUint(number, 10)
 		if q.Resource == "blocks" {
 			return n.transactions(ctx, path, 3600)
 		}

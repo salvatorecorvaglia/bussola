@@ -4,6 +4,8 @@ import (
 	"bussola/internal/decoder"
 	"encoding/json"
 	"fmt"
+	"net"
+	"net/netip"
 	"net/url"
 	"os"
 	"strconv"
@@ -20,6 +22,8 @@ func env(k, d string) string {
 type Endpoint struct{ URL, Token, FallbackURL, FallbackToken string }
 type Config struct {
 	Listen              string
+	StreamsPerPeer      int
+	TrustedProxies      []netip.Prefix
 	ProviderConcurrency int
 	RequestsPerSecond   int
 	Networks            map[string]map[string]Endpoint
@@ -33,6 +37,19 @@ func Load() (Config, error) {
 		return Config{}, fmt.Errorf("API_RPS must be between 1 and 100000")
 	}
 	cfg.RequestsPerSecond = rate
+	cfg.StreamsPerPeer, err = strconv.Atoi(env("SSE_PER_PEER", "16"))
+	if err != nil || cfg.StreamsPerPeer < 1 || cfg.StreamsPerPeer > 512 {
+		return Config{}, fmt.Errorf("SSE_PER_PEER must be between 1 and 512")
+	}
+	if raw := os.Getenv("TRUSTED_PROXIES"); raw != "" {
+		for _, cidr := range strings.Split(raw, ",") {
+			prefix, err := netip.ParsePrefix(strings.TrimSpace(cidr))
+			if err != nil {
+				return Config{}, fmt.Errorf("invalid TRUSTED_PROXIES entry")
+			}
+			cfg.TrustedProxies = append(cfg.TrustedProxies, prefix)
+		}
+	}
 	cfg.ProviderConcurrency, err = strconv.Atoi(env("PROVIDER_CONCURRENCY", "8"))
 	if err != nil || cfg.ProviderConcurrency < 1 || cfg.ProviderConcurrency > 1024 {
 		return Config{}, fmt.Errorf("PROVIDER_CONCURRENCY must be between 1 and 1024")
@@ -67,13 +84,17 @@ func Load() (Config, error) {
 				}
 				ep.FallbackToken = os.Getenv(key + "_FALLBACK_TOKEN")
 			}
-			for _, raw := range []string{ep.URL, ep.FallbackURL} {
+			for index, raw := range []string{ep.URL, ep.FallbackURL} {
 				if raw == "" {
 					continue
 				}
 				u, err := url.Parse(raw)
 				if err != nil || u.Hostname() == "" || (u.Scheme != "http" && u.Scheme != "https") || u.User != nil || u.ForceQuery || u.RawQuery != "" || strings.Contains(raw, "#") {
 					return Config{}, fmt.Errorf("invalid %s endpoint", key)
+				}
+				token := []string{ep.Token, ep.FallbackToken}[index]
+				if token != "" && u.Scheme != "https" && u.Hostname() != "localhost" && !net.ParseIP(u.Hostname()).IsLoopback() {
+					return Config{}, fmt.Errorf("%s requires HTTPS for remote credentials", key)
 				}
 			}
 			cfg.Networks[n][kind] = ep

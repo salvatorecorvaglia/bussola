@@ -247,3 +247,26 @@ func TestGatewayQueuedCancellation(t *testing.T) {
 		}
 	})
 }
+
+func TestCancelDuringFailover(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		started := make(chan struct{})
+		g := testGateway(true, func(r *http.Request) (*http.Response, error) {
+			if r.URL.Host == "primary.invalid" {
+				return providerResponse(503, ""), nil
+			}
+			close(started)
+			<-r.Context().Done()
+			return nil, r.Context().Err()
+		})
+		done := make(chan int, 1)
+		go func() { _, status := g.Get(ctx, "mainnet", "INDEXER", blockPath, 60); done <- status }()
+		<-started
+		cancel()
+		if status := <-done; status != 504 {
+			t.Fatal(status)
+		}
+	})
+}

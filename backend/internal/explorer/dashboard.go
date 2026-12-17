@@ -10,12 +10,6 @@ import (
 	"time"
 )
 
-type snapshot struct {
-	mu   sync.Mutex
-	data ledger.Record
-	at   time.Time
-}
-
 // Retain only complete snapshots. Never mix cached metrics with a newer feed.
 func (n Service) Dashboard(ctx context.Context) (ledger.Record, int) {
 	started := time.Now()
@@ -28,24 +22,6 @@ func (n Service) Dashboard(ctx context.Context) (ledger.Record, int) {
 	}
 	data, code = n.snapshot.resolve(data, code, started, time.Now())
 	slog.Debug("dashboard refresh", "network", n.network, "status", code, "stale", data["stale"] == true, "elapsed", time.Since(started))
-	return data, code
-}
-
-func (s *snapshot) resolve(data ledger.Record, code int, started, now time.Time) (ledger.Record, int) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if code == 200 && data["stake"] != nil && data["warning"] == nil && data["round"] != nil {
-		if started.After(s.at) {
-			s.data = maps.Clone(data)
-			s.at = started
-		}
-	} else if (code == 429 || code >= 500 || code == 200 && data["degraded"] == true) && s.data != nil && now.Sub(s.at) <= 30*time.Second {
-		cached := maps.Clone(s.data)
-		cached["stale"] = true
-		cached["asOf"] = s.at.UTC().Format(time.RFC3339)
-		cached["warning"] = "Upstream unavailable. Showing cached activity from " + s.at.UTC().Format("15:04:05 UTC")
-		return cached, 200
-	}
 	return data, code
 }
 
@@ -67,7 +43,7 @@ func (n Service) dashboard(ctx context.Context) (ledger.Record, int) {
 	out := ledger.Record{"round": status["last-round"], "stake": supply["online-money"]}
 	if _, ok := ledger.CheckedUint(supply["online-money"]); supplyCode != 200 || !ok {
 		out["stake"] = nil
-		out["warning"] = "Online stake unavailable"
+		warn(out, "Online stake unavailable")
 		out["degraded"] = true
 	}
 	if headersCode != 200 {
@@ -78,69 +54,114 @@ func (n Service) dashboard(ctx context.Context) (ledger.Record, int) {
 		records = ledger.List(headers["block-headers"])
 	}
 	if len(records) == 0 {
-		out["warning"] = "No indexed headers"
+		warn(out, "No indexed headers")
 		return out, 200
 	}
-	for _, raw := range records {
-		if !ledger.Header(ledger.Object(raw)) {
+	headersView := make([]ledger.BlockHeader, len(records))
+	for i, raw := range records {
+		header, valid := ledger.ParseHeader(ledger.Object(raw))
+		if !valid {
 			return nil, 502
 		}
+		headersView[i] = header
 	}
-	metrics(out, records, round)
-	n.collect(ctx, out, records)
+	metrics(out, headersView, round)
+	n.collect(ctx, out, headersView)
 	return out, 200
 }
 
-func metrics(out ledger.Record, records []any, round uint64) {
-	last := ledger.Object(records[len(records)-1])
-	out["indexed"] = last["round"]
-	if ledger.Uint(last["round"]) != round {
-		out["warning"] = "Indexer catching up"
+const metricWindow = 20
+const visibleBlocks = 10
+
+func metrics(out ledger.Record, headers []ledger.BlockHeader, round uint64) {
+	last := headers[len(headers)-1]
+	out["indexed"] = last.Fields["round"]
+	if last.Round != round {
+		warn(out, "Indexer catching up")
 	}
-	if len(records) >= 21 {
-		first := ledger.Object(records[len(records)-21])
-		a, b := ledger.Uint(first["timestamp"]), ledger.Uint(last["timestamp"])
-		x, y := ledger.Uint(first["txn-counter"]), ledger.Uint(last["txn-counter"])
-		if b > a && ledger.Uint(last["round"]) >= 20 && ledger.Uint(last["round"])-20 == ledger.Uint(first["round"]) {
-			out["seconds"] = float64(b-a) / 20
-			if last["txn-counter"] != nil && y >= x && first["txn-counter"] != nil {
-				out["tps"] = float64(y-x) / float64(b-a)
-			}
-		}
+	if len(headers) <= metricWindow {
+		return
+	}
+	first := headers[len(headers)-1-metricWindow]
+	if last.Timestamp <= first.Timestamp || last.Round < metricWindow || last.Round-metricWindow != first.Round {
+		return
+	}
+	elapsed := float64(last.Timestamp - first.Timestamp)
+	out["seconds"] = elapsed / metricWindow
+	if first.HasCounter && last.HasCounter && last.Counter >= first.Counter {
+		out["tps"] = float64(last.Counter-first.Counter) / elapsed
 	}
 }
-func (n Service) collect(ctx context.Context, out ledger.Record, records []any) {
-	var blocks, tx []any
-	for i := len(records) - 1; i >= 0; i-- {
-		h := maps.Clone(ledger.Object(records[i]))
-		delete(h, "count")
-		if len(blocks) < 10 {
-			blocks = append(blocks, h)
+
+func (n Service) collect(ctx context.Context, out ledger.Record, headers []ledger.BlockHeader) {
+	var blocks []any
+	var rounds []string
+	for i := len(headers) - 1; i >= 0; i-- {
+		header := headers[i]
+		var count uint64
+		var known bool
+		if i > 0 {
+			count, known = header.CountSince(headers[i-1])
 		}
-		empty := false
-		if i > 0 && h["txn-counter"] != nil {
-			a, b := ledger.Uint(h["txn-counter"]), ledger.Uint(ledger.Object(records[i-1])["txn-counter"])
-			prev := ledger.Object(records[i-1])
-			current := ledger.Uint(h["round"])
-			if current > 0 && current-1 == ledger.Uint(prev["round"]) && prev["txn-counter"] != nil && a >= b {
-				h["count"] = ledger.Text(a - b)
-				empty = a == b
+		if len(blocks) < visibleBlocks {
+			fields := maps.Clone(header.Fields)
+			delete(fields, "count")
+			if known {
+				fields["count"] = ledger.Text(count)
 			}
+			blocks = append(blocks, fields)
 		}
-		if len(tx) < 15 && !empty {
-			v, c := n.get(ctx, "INDEXER", "/v2/blocks/"+ledger.Text(h["round"]), 3600)
-			if c != 200 {
-				out["degraded"] = true
-				out["warning"] = "Incomplete block feed"
-				break
-			}
-			ts := ledger.List(v["transactions"])
-			for j := len(ts) - 1; j >= 0 && len(tx) < 15; j-- {
-				n.signatures.Explain(ledger.Object(ts[j]))
-				tx = append(tx, ts[j])
-			}
+		if !known || count > 0 {
+			rounds = append(rounds, ledger.Text(header.Round))
 		}
 	}
 	out["blocks"] = blocks
-	out["transactions"] = tx
+	out["transactions"] = n.recent(ctx, out, rounds)
+}
+
+func warn(out ledger.Record, message string) {
+	warnings, _ := out["warnings"].([]string)
+	out["warnings"] = append(warnings, message)
+	out["warning"] = message
+}
+
+const feedSize = 15
+
+type blockResult struct {
+	transactions []any
+	status       int
+}
+
+// Read in bounded batches and consume in ledger order, stopping at the first gap.
+func (n Service) recent(ctx context.Context, out ledger.Record, rounds []string) []any {
+	var tx []any
+	for len(rounds) > 0 && ctx.Err() == nil {
+		batch := rounds[:min(3, len(rounds))]
+		rounds = rounds[len(batch):]
+		results := make([]blockResult, len(batch))
+		var pending sync.WaitGroup
+		for i, round := range batch {
+			pending.Go(func() {
+				block, status := n.get(ctx, "INDEXER", "/v2/blocks/"+round, 3600)
+				results[i] = blockResult{ledger.List(block["transactions"]), status}
+			})
+		}
+		pending.Wait()
+		for _, block := range results {
+			if block.status != 200 {
+				out["degraded"] = true
+				warn(out, "Incomplete block feed")
+				return tx
+			}
+			for j := len(block.transactions) - 1; j >= 0; j-- {
+				item := block.transactions[j]
+				n.signatures.Explain(ledger.Object(item))
+				tx = append(tx, item)
+				if len(tx) == feedSize {
+					return tx
+				}
+			}
+		}
+	}
+	return tx
 }

@@ -199,7 +199,7 @@ func TestNameResolution(t *testing.T) {
 				if kind != "NFD" || path != "/nfd/sub.name.algo" || ttl != 300 {
 					t.Fatalf("unexpected lookup %s %s %d", kind, path, ttl)
 				}
-				return ledger.Record{"depositAccount": tc.address, "expired": tc.expired}, tc.status
+				return ledger.Record{"name": "sub.name.algo", "state": "owned", "depositAccount": tc.address, "expired": tc.expired}, tc.status
 			}), "mainnet", nil)
 			d, c := svc.Lookup(t.Context(), explorer.Lookup{Resource: "nfd", ID: "sub.name.algo"})
 			if c != tc.want || (c == 200 && d["address"] != zeroAddress) || (c != 200 && d != nil) {

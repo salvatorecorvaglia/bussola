@@ -1,43 +1,36 @@
 import { Link } from "react-router-dom";
-import { Account } from "./Account.tsx";
-import * as api from "./api/generated.ts";
-import { networkOf } from "./api/transport.ts";
-import { useData } from "./api/useData.ts";
-import { DataState } from "./components/DataState.tsx";
-import { Ref } from "./components/Reference.tsx";
-import { Search } from "./components/Search.tsx";
-import { Table } from "./components/TransactionTable.tsx";
-import { Fields } from "./inspector/Fields.tsx";
-import { Raw } from "./inspector/Raw.tsx";
-import { Tree } from "./inspector/Tree.tsx";
-import { amount, target } from "./util.ts";
+import type * as api from "../../api/generated.ts";
+import { networkQuery } from "../../api/transport.ts";
+import { useData } from "../../api/useData.ts";
+import { type Kind, resources } from "../../app/routes.tsx";
+import { Ref } from "../../components/ledger/Reference.tsx";
+import { Table } from "../../components/ledger/TransactionTable.tsx";
+import { DataState } from "../../components/ui/DataState.tsx";
+import { amount, target } from "../../utils/format.ts";
+import { Account } from "../account/Account.tsx";
+import { Search } from "../search/Search.tsx";
+import { Fields } from "./Fields.tsx";
+import { Raw } from "./Raw.tsx";
+import { Tree } from "./Tree.tsx";
 
-const resources = {
-	address: (address: string, network: api.Network) =>
-		api.account({ address, network }),
-	tx: (txid: string, network: api.Network) =>
-		api.transaction({ txid, network }),
-	app: (id: string, network: api.Network) => api.application({ id, network }),
-	asset: (id: string, network: api.Network) => api.asset({ id, network }),
-	block: (round: string, network: api.Network) => api.block({ round, network }),
-	group: (groupId: string, network: api.Network) =>
-		api.group({ groupId, network }),
-};
-type Kind = keyof typeof resources;
-export function isKind(k: string): k is Kind {
-	return Object.hasOwn(resources, k);
+function transactionCount(rows: api.Transaction[]): number {
+	return rows.reduce(
+		(total, row) => total + 1 + transactionCount(row["inner-txns"] ?? []),
+		0,
+	);
 }
 export function Detail({
 	kind,
 	id,
-	net,
+	network,
 }: {
 	kind: Kind;
 	id: string;
-	net: string;
+	network: api.Network;
 }) {
 	const {
 		data: d,
+		status,
 		error,
 		reload,
 		state,
@@ -48,7 +41,7 @@ export function Detail({
 		| api.TransactionResult
 		| api.AssetResult
 		| api.ApplicationResult
-	>(resources[kind](id, networkOf(net)));
+	>(resources[kind](id, network));
 	const transactions = ("transactions" in d ? d.transactions : null) ?? [];
 	const obj =
 		"transaction" in d && d.transaction
@@ -63,21 +56,21 @@ export function Detail({
 					: d;
 	return (
 		<>
-			<Search net={net} />
-			<h2>
+			<Search network={network} />
+			<h1 className="record-title">
 				{kind} <Ref id={id} />
-			</h2>
+			</h1>
 			{error ? (
 				<DataState
 					reload={reload}
 					error={
-						kind === "block" && error === "No matching record"
+						kind === "block" && status === 404
 							? "Block unavailable. It may not be indexed yet."
 							: error
 					}
 				/>
 			) : state === "loading" ? (
-				"Loading…"
+				<DataState error="" reload={reload} />
 			) : (
 				<>
 					<section>
@@ -89,23 +82,30 @@ export function Detail({
 							<Fields obj={obj} />
 						)}
 					</section>
-					{kind === "address" && <Account id={id} net={net} />}
+					{kind === "address" && <Account id={id} network={network} />}
 					{kind === "block" && (
 						<>
-							<nav>
+							<nav aria-label="Adjacent blocks">
 								{[-1n, 1n].map(
 									(n) =>
 										target(id) === "number" &&
 										target(String(BigInt(id) + n)) === "number" && (
 											<Link
 												key={String(n)}
-												to={`/block/${BigInt(id) + n}${net}`}
+												to={`/block/${BigInt(id) + n}${networkQuery(network)}`}
 											>
 												{n < 0 ? "Previous" : "Next"}
 											</Link>
 										),
 								)}
 							</nav>
+							<h2 className="table-title">
+								{transactions.length} top-level transactions
+							</h2>
+							<small>
+								{transactionCount(transactions)} total including inner
+								transactions
+							</small>
 							<Table rows={transactions} />
 						</>
 					)}

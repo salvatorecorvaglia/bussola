@@ -11,7 +11,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }> {
 				<button type="button" onClick={() => window.location.reload()}>
 					Reload
 				</button>{" "}
-				<a href="/">Home</a>
+				<a href={`/${window.location.search}`}>Home</a>
 			</section>
 		) : (
 			this.props.children

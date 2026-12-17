@@ -594,7 +594,9 @@
             "required": true,
             "in": "path",
             "schema": {
-              "$ref": "#/components/schemas/Text"
+              "type": "string",
+              "maxLength": 253,
+              "pattern": "^[a-z0-9]+([.][a-z0-9]+)*[.]algo$"
             }
           },
           {
@@ -726,7 +728,8 @@
             "in": "query",
             "name": "next",
             "schema": {
-              "type": "string"
+              "type": "string",
+              "maxLength": 2048
             },
             "description": "Opaque next-token from the previous page."
           },
@@ -803,7 +806,8 @@
             "in": "query",
             "name": "next",
             "schema": {
-              "type": "string"
+              "type": "string",
+              "maxLength": 2048
             },
             "description": "Opaque next-token from the previous page."
           }
@@ -873,7 +877,8 @@
             "in": "query",
             "name": "next",
             "schema": {
-              "type": "string"
+              "type": "string",
+              "maxLength": 2048
             },
             "description": "Opaque next-token from the previous page."
           }
@@ -943,7 +948,8 @@
             "in": "query",
             "name": "next",
             "schema": {
-              "type": "string"
+              "type": "string",
+              "maxLength": 2048
             },
             "description": "Opaque next-token from the previous page."
           }
@@ -1013,7 +1019,8 @@
             "in": "query",
             "name": "next",
             "schema": {
-              "type": "string"
+              "type": "string",
+              "maxLength": 2048
             },
             "description": "Opaque next-token from the previous page."
           }
@@ -1071,6 +1078,17 @@
             "schema": {
               "$ref": "#/components/schemas/Network"
             }
+          },
+          {
+            "name": "view",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "compact"
+              ]
+            },
+            "description": "Omit transaction extensions and nested data. Keep id, sender, tx-type, operation and confirmed-round. Omit this parameter for full transactions."
           }
         ],
         "responses": {
@@ -1097,7 +1115,8 @@
               }
             }
           }
-        }
+        },
+        "description": "Default events contain dashboard JSON. An unavailable event carries {} during upstream failure."
       }
     }
   },
@@ -1129,7 +1148,7 @@
       },
       "GroupID": {
         "type": "string",
-        "pattern": "^[A-Za-z0-9_-]{43}$",
+        "pattern": "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$",
         "description": "Unpadded base64url."
       },
       "Filter": {
@@ -1346,7 +1365,8 @@
             "$ref": "#/components/schemas/UInt"
           },
           "count": {
-            "$ref": "#/components/schemas/UInt"
+            "$ref": "#/components/schemas/UInt",
+            "description": "Ledger counter delta including inner transactions. The transactions list contains top-level entries only."
           },
           "proposer": {
             "$ref": "#/components/schemas/Address"
@@ -1356,7 +1376,7 @@
               {
                 "type": "array",
                 "items": {
-                  "$ref": "#/components/schemas/Transaction"
+                  "$ref": "#/components/schemas/TopTransaction"
                 }
               },
               {
@@ -1416,7 +1436,7 @@
               {
                 "type": "array",
                 "items": {
-                  "$ref": "#/components/schemas/Transaction"
+                  "$ref": "#/components/schemas/TopTransaction"
                 }
               },
               {
@@ -1436,6 +1456,12 @@
           },
           "warning": {
             "type": "string"
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
@@ -1587,7 +1613,7 @@
         "type": "object",
         "properties": {
           "transaction": {
-            "$ref": "#/components/schemas/Transaction"
+            "$ref": "#/components/schemas/TopTransaction"
           }
         },
         "required": [
@@ -1600,7 +1626,7 @@
           "transactions": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/Transaction"
+              "$ref": "#/components/schemas/TopTransaction"
             },
             "minItems": 1
           }
@@ -1617,7 +1643,7 @@
               {
                 "type": "array",
                 "items": {
-                  "$ref": "#/components/schemas/Transaction"
+                  "$ref": "#/components/schemas/TopTransaction"
                 }
               },
               {
@@ -1704,6 +1730,24 @@
             "$ref": "#/components/schemas/UInt"
           }
         }
+      },
+      "TopTransaction": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Transaction"
+          },
+          {
+            "type": "object",
+            "required": [
+              "id"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "#/components/schemas/TxID"
+              }
+            }
+          }
+        ]
       }
     }
   }

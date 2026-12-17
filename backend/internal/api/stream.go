@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"net/http"
 	"sync"
 	"time"
@@ -10,11 +11,54 @@ import (
 	"bussola/internal/ledger"
 )
 
+// Each audience pays for encoding once per poll. A compact-only hub never
+// serializes the full transaction trees. Both forms share one ledger snapshot.
+type snapshotFrame struct {
+	full, compact func() []byte
+}
+
+func newFrame(data ledger.Record, status int) *snapshotFrame {
+	return &snapshotFrame{
+		full: sync.OnceValue(func() []byte { return encodeFrame(data, status) }),
+		compact: sync.OnceValue(func() []byte {
+			if data == nil {
+				return encodeFrame(nil, status)
+			}
+			summary := maps.Clone(data)
+			if rows := ledger.List(data["transactions"]); rows != nil {
+				items := make([]any, len(rows))
+				for i, raw := range rows {
+					tx := ledger.Object(raw)
+					item := ledger.Record{}
+					for _, key := range []string{"id", "sender", "tx-type", "operation", "confirmed-round"} {
+						if value, ok := tx[key]; ok {
+							item[key] = value
+						}
+					}
+					items[i] = item
+				}
+				summary["transactions"] = items
+			}
+			return encodeFrame(summary, status)
+		}),
+	}
+}
+func encodeFrame(data ledger.Record, status int) []byte {
+	if status == 200 {
+		if body, err := json.Marshal(data); err == nil {
+			return append(append([]byte("data: "), body...), '\n', '\n')
+		}
+	}
+	return []byte("event: unavailable\ndata: {}\n\n")
+}
+
 type hub struct {
+	limit      int
+	peers      map[string]int
 	lifecycle  chan struct{}
 	mu         sync.Mutex
-	clients    map[chan []byte]struct{}
-	latest     []byte
+	clients    map[chan *snapshotFrame]struct{}
+	latest     *snapshotFrame
 	cancel     context.CancelFunc
 	generation uint64
 	poll       func(context.Context) (ledger.Record, int)
@@ -22,17 +66,18 @@ type hub struct {
 }
 
 func newHub(poll func(context.Context) (ledger.Record, int)) *hub {
-	return &hub{lifecycle: make(chan struct{}, 1), clients: make(map[chan []byte]struct{}), poll: poll, interval: 3500 * time.Millisecond}
+	return &hub{limit: 512, peers: make(map[string]int), lifecycle: make(chan struct{}, 1), clients: make(map[chan *snapshotFrame]struct{}), poll: poll, interval: 3500 * time.Millisecond}
 }
 
-func (h *hub) subscribe() chan []byte {
+func (h *hub) subscribe(peer string) chan *snapshotFrame {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if len(h.clients) >= 512 {
+	if len(h.clients) >= 512 || h.peers[peer] >= h.limit {
 		return nil
 	}
-	ch := make(chan []byte, 1)
+	ch := make(chan *snapshotFrame, 1)
 	h.clients[ch] = struct{}{}
+	h.peers[peer]++
 	if len(h.clients) == 1 {
 		ctx, cancel := context.WithCancel(context.Background())
 		h.cancel = cancel
@@ -44,10 +89,14 @@ func (h *hub) subscribe() chan []byte {
 	return ch
 }
 
-func (h *hub) remove(ch chan []byte) {
+func (h *hub) remove(ch chan *snapshotFrame, peer string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	delete(h.clients, ch)
+	h.peers[peer]--
+	if h.peers[peer] == 0 {
+		delete(h.peers, peer)
+	}
 	if len(h.clients) == 0 {
 		h.cancel()
 		h.latest = nil
@@ -73,11 +122,7 @@ func (h *hub) run(ctx context.Context, generation uint64) {
 		if ctx.Err() != nil {
 			return
 		}
-		body, err := json.Marshal(data)
-		frame := []byte("event: unavailable\ndata: {}\n\n")
-		if err == nil && status == 200 {
-			frame = append(append([]byte("data: "), body...), '\n', '\n')
-		}
+		frame := newFrame(data, status)
 		h.mu.Lock()
 		if generation != h.generation || len(h.clients) == 0 {
 			h.mu.Unlock()
@@ -101,15 +146,18 @@ func (h *hub) run(ctx context.Context, generation uint64) {
 	}
 }
 
-func (h *hub) serve(w http.ResponseWriter, r *http.Request) {
-	ch := h.subscribe()
-	if ch == nil {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(503)
-		json.NewEncoder(w).Encode(ledger.Record{"code": 503, "error": "stream capacity reached"})
+func (h *hub) serve(w http.ResponseWriter, r *http.Request, peer string) {
+	view := r.URL.Query().Get("view")
+	if view != "" && view != "compact" {
+		respond(w, nil, 400)
 		return
 	}
-	defer h.remove(ch)
+	ch := h.subscribe(peer)
+	if ch == nil {
+		respond(w, ledger.Record{"error": "stream capacity reached"}, 503)
+		return
+	}
+	defer h.remove(ch, peer)
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("X-Accel-Buffering", "no")
 	controller := http.NewResponseController(w)
@@ -132,7 +180,11 @@ func (h *hub) serve(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		case frame := <-ch:
-			if !write(frame) {
+			encode := frame.full
+			if view == "compact" {
+				encode = frame.compact
+			}
+			if !write(encode()) {
 				return
 			}
 		}

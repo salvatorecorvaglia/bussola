@@ -13,6 +13,7 @@ function type(s) {
 		return name;
 	}
 	if (s.enum) return s.enum.map((x) => quote(x)).join(" | ");
+	if (s.allOf) return s.allOf.map(type).join(" & ");
 	if (s.anyOf) return s.anyOf.map(type).join(" | ");
 	switch (s.type) {
 		case "array":
@@ -49,6 +50,63 @@ for (const name of ["Network", "Filter"])
 	lines.push(
 		`export const ${name.toLowerCase()}Values=${quote(schemas[name].enum)} as const;`,
 	);
+// Emit ordinary functions so runtime validation works under a strict CSP.
+function guard(schema, value = "value", depth = "depth") {
+	if (schema.$ref) return `valid${type(schema)}(${value},${depth}+1)`;
+	if (schema.enum)
+		return `typeof ${value}==="string"&&${quote(schema.enum)}.includes(${value})`;
+	if (schema.anyOf || schema.allOf)
+		return (
+			"(" +
+			(schema.anyOf ?? schema.allOf)
+				.map((item) => `(${guard(item, value, depth)})`)
+				.join(schema.anyOf ? "||" : "&&") +
+			")"
+		);
+	switch (schema.type) {
+		case "array":
+			return `Array.isArray(${value})&&${value}.every(item=>${guard(schema.items, "item", depth)})`;
+		case "object": {
+			const checks = [`isObject(${value})`];
+			for (const [key, property] of Object.entries(schema.properties)) {
+				const access = /^[a-zA-Z]+$/.test(key)
+					? `${value}.${key}`
+					: `${value}[${quote(key)}]`;
+				const required = schema.required?.includes(key);
+				checks.push(
+					"(" +
+						(required ? "" : `${access}===undefined||`) +
+						guard(property, access, depth) +
+						")",
+				);
+			}
+			return checks.join("&&");
+		}
+		case "string":
+			return (
+				`typeof ${value}==="string"` +
+				(schema.pattern ? `&&/${schema.pattern}/.test(${value})` : "")
+			);
+		case "number":
+			return `typeof ${value}==="number"&&Number.isFinite(${value})`;
+		case "integer":
+			return `Number.isInteger(${value})`;
+		case "boolean":
+			return `typeof ${value}==="boolean"`;
+		case "null":
+			return `${value}===null`;
+		default:
+			throw Error(quote(schema));
+	}
+}
+lines.push(
+	'function isObject(value:unknown):value is Record<string,unknown>{return typeof value==="object"&&value!==null&&!Array.isArray(value)}',
+);
+for (const [name, schema] of Object.entries(schemas)) {
+	lines.push(
+		`export function valid${name}(value:unknown,depth=0):value is ${name}{return depth<=80&&(${guard(schema)})${name === "UInt" ? "&&BigInt(value)<=18446744073709551615n" : ""}}`,
+	);
+}
 const ids = new Set();
 for (const [path, methods] of Object.entries(spec.paths)) {
 	for (const [method, op] of Object.entries(methods)) {
@@ -81,7 +139,7 @@ for (const [path, methods] of Object.entries(spec.paths)) {
 				(op.parameters.some((p) => p.required) || op.requestBody ? "" : "={} ")
 			: "";
 		lines.push(
-			`export function ${id}(${args}){return ${stream ? "streamRequest" : "request"}<${result}>(\`${url}\`,{${query.join(",")}}${method === "post" ? ",params.body" : ""})}`,
+			`export function ${id}(${args}){return ${stream ? "streamRequest" : "request"}<${result}>(\`${url}\`,{${query.join(",")}},valid${result}${method === "post" ? ",params.body" : ""})}`,
 		);
 	}
 }

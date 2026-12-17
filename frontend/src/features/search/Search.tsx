@@ -1,15 +1,22 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { resolve } from "../api/generated.ts";
-import { execute, networkOf } from "../api/transport.ts";
-import { target } from "../util.ts";
-export function Search({ net, home = false }: { net: string; home?: boolean }) {
+import { type Network, resolve } from "../../api/generated.ts";
+import { execute, networkQuery } from "../../api/transport.ts";
+import { Button } from "../../components/ui/Controls.tsx";
+import { target } from "../../utils/format.ts";
+export function Search({
+	network,
+	home = false,
+}: {
+	network: Network;
+	home?: boolean;
+}) {
 	const pending = useRef<AbortController | null>(null);
-	const [resolving, loading] = useState(false);
+	const [resolving, setResolving] = useState(false);
 	const first = useRef<HTMLAnchorElement>(null);
 	const input = useRef<HTMLInputElement>(null),
-		[v, set] = useState(""),
-		[error, fail] = useState(""),
+		[query, setQuery] = useState(""),
+		[error, setError] = useState(""),
 		go = useNavigate();
 	useEffect(() => {
 		function key(e: KeyboardEvent) {
@@ -19,9 +26,9 @@ export function Search({ net, home = false }: { net: string; home?: boolean }) {
 			}
 			if (e.key === "Escape") {
 				pending.current?.abort();
-				loading(false);
-				set("");
-				fail("");
+				setResolving(false);
+				setQuery("");
+				setError("");
 				input.current?.blur();
 			}
 		}
@@ -31,14 +38,14 @@ export function Search({ net, home = false }: { net: string; home?: boolean }) {
 			document.removeEventListener("keydown", key);
 		};
 	}, []);
-	const id = v.trim(),
+	const id = query.trim(),
 		kind = target(id);
 	return (
 		<form
 			onSubmit={async (e) => {
 				e.preventDefault();
 				if (!kind)
-					return fail(
+					return setError(
 						"Enter an Algorand address, transaction ID, number or .algo name",
 					);
 				if (kind === "number") return first.current?.focus();
@@ -46,21 +53,22 @@ export function Search({ net, home = false }: { net: string; home?: boolean }) {
 					pending.current?.abort();
 					const ctrl = new AbortController();
 					pending.current = ctrl;
-					loading(true);
-					fail("");
+					setResolving(true);
+					setError("");
 					try {
 						const a = await execute(
-							resolve({ name: id.toLowerCase(), network: networkOf(net) }),
+							resolve({ name: id.toLowerCase(), network }),
 							ctrl.signal,
 						);
-						if (!ctrl.signal.aborted) go(`/address/${a.address}${net}`);
+						if (!ctrl.signal.aborted)
+							go(`/address/${a.address}${networkQuery(network)}`);
 					} catch {
 						if (!ctrl.signal.aborted)
-							fail("Name could not be resolved on this network");
+							setError("Name could not be resolved on this network");
 					} finally {
-						if (!ctrl.signal.aborted) loading(false);
+						if (!ctrl.signal.aborted) setResolving(false);
 					}
-				} else go(`/${kind}/${id.toUpperCase()}${net}`);
+				} else go(`/${kind}/${id.toUpperCase()}${networkQuery(network)}`);
 			}}
 		>
 			<div className="search">
@@ -79,19 +87,22 @@ export function Search({ net, home = false }: { net: string; home?: boolean }) {
 				<input
 					ref={input}
 					aria-label="Search Algorand"
+					aria-keyshortcuts="Control+k Meta+k"
 					placeholder="Search Algorand"
-					value={v}
+					value={query}
 					onChange={(e) => {
 						pending.current?.abort();
-						loading(false);
-						set(e.target.value);
-						fail("");
+						setResolving(false);
+						setQuery(e.target.value);
+						setError("");
 					}}
 				/>
 				{home ? (
 					<kbd>{navigator.platform.includes("Mac") ? "⌘ K" : "Ctrl K"}</kbd>
 				) : (
-					<button type="submit">Search</button>
+					<Button type="submit">
+						Search <kbd>Ctrl/⌘ K</kbd>
+					</Button>
 				)}
 			</div>
 			{kind === "number" && (
@@ -101,7 +112,7 @@ export function Search({ net, home = false }: { net: string; home?: boolean }) {
 						<Link
 							ref={k === "block" ? first : undefined}
 							key={k}
-							to={`/${k}/${BigInt(id)}${net}`}
+							to={`/${k}/${BigInt(id)}${networkQuery(network)}`}
 						>
 							{k}
 						</Link>
@@ -116,8 +127,8 @@ export function Search({ net, home = false }: { net: string; home?: boolean }) {
 						Transaction ID, address, block, asset, app or .algo name
 					</div>
 					<div className="actions">
-						<button type="submit">Search Algorand</button>
-						<button
+						<Button type="submit">Search Algorand</Button>
+						<Button
 							type="button"
 							onClick={() => {
 								const heading = document.getElementById("activity");
@@ -126,7 +137,7 @@ export function Search({ net, home = false }: { net: string; home?: boolean }) {
 							}}
 						>
 							Chain activity
-						</button>
+						</Button>
 					</div>
 				</>
 			)}

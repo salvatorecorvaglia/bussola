@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { amount, target } from "../frontend/src/util.ts";
+import { amount, target } from "../frontend/src/utils/format.ts";
 
 test("format exact balances without floating-point rounding", () => {
   assert.equal(amount("9007199254740993"), "9,007,199,254.740993");

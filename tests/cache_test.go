@@ -4,6 +4,7 @@ import (
 	"bussola/internal/cache"
 	"context"
 	"strconv"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -120,7 +121,7 @@ func TestCacheEviction(t *testing.T) {
 	// Reuse immutable bytes to test the logical size limit.
 	store = cache.New()
 	buf := make([]byte, (64<<20)+1)
-	half := buf[:32<<20]
+	half := buf[: (32<<20)-1 : (32<<20)-1]
 	check("a", half, true)
 	check("b", half, true)
 	check("a", half, false)
@@ -141,4 +142,36 @@ func TestCacheAlreadyCanceled(t *testing.T) {
 	if data != nil || status != 504 {
 		t.Fatalf("got %q status %d", data, status)
 	}
+}
+
+func TestConcurrentCacheEviction(t *testing.T) {
+	store := cache.New()
+	var workers sync.WaitGroup
+	for worker := range 8 {
+		workers.Go(func() {
+			for i := range 3000 {
+				key := strconv.Itoa((i + worker*401) % 2048)
+				data, status := store.Get(t.Context(), key, time.Minute, func() ([]byte, int) { return []byte(key), 200 })
+				if status != 200 || string(data) != key {
+					t.Errorf("%s returned %q (%d)", key, data, status)
+					return
+				}
+			}
+		})
+	}
+	workers.Wait()
+}
+
+func TestSweepReclaimsExpiredEntriesBeforeEviction(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		store := cache.New()
+		load := func() ([]byte, int) { return []byte("value"), 200 }
+		store.Get(t.Context(), "long-lived", time.Hour, load)
+		for i := range 1023 {
+			store.Get(t.Context(), strconv.Itoa(i), time.Second, load)
+		}
+		time.Sleep(time.Second)
+		store.Get(t.Context(), "new", time.Hour, load)
+		store.Get(t.Context(), "long-lived", time.Hour, func() ([]byte, int) { t.Fatal("evicted a valid entry before an expired one"); return nil, 500 })
+	})
 }

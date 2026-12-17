@@ -1,5 +1,7 @@
 # Dependencies
 node_modules/
+/tests/frontend/node_modules
+frontend/test-results/
 .pnpm-store/
 
 # Build outputs

@@ -15,20 +15,7 @@ import (
 
 var b32 = base32.StdEncoding.WithPadding(base32.NoPadding)
 
-func Valid(id string, address bool) bool {
-	b, e := b32.DecodeString(id)
-	if e != nil || b32.EncodeToString(b) != id {
-		return false
-	}
-	if !address {
-		return len(b) == 32
-	}
-	if len(b) != 36 {
-		return false
-	}
-	h := sha512.Sum512_256(b[:32])
-	return bytes.Equal(h[28:], b[32:])
-}
+func Valid(id string, address bool) bool { return ledger.Identifier(id, address) }
 
 var operations = map[string]string{"pay": "ALGO payment", "acfg": "Asset configuration", "afrz": "Asset freeze change", "keyreg": "Participation registration", "appl": "Application call"}
 

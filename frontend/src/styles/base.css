@@ -1,0 +1,89 @@
+main {
+	max-width: 1380px;
+	margin: auto;
+	padding: 20px clamp(18px, 4vw, 70px) 80px;
+}
+header {
+	height: 44px;
+	justify-content: space-between;
+	font-size: 14px;
+}
+header,
+nav,
+.search {
+	display: flex;
+	align-items: center;
+	gap: var(--gap);
+}
+h3,
+th {
+	font:
+		600 12px ui-monospace,
+		monospace;
+	text-transform: uppercase;
+	letter-spacing: 1px;
+	color: #b1c1fa;
+}
+header {
+	margin-bottom: 0;
+	color: #b6bfd3;
+}
+nav {
+	flex-wrap: wrap;
+	margin: 15px 0;
+}
+a,
+h1,
+h2,
+summary {
+	color: var(--mint);
+}
+a:hover {
+	text-decoration: underline;
+}
+h1,
+h2,
+strong {
+	font-weight: 700;
+	letter-spacing: -0.04em;
+}
+h1 {
+	font-size: clamp(32px, 4vw, 62px);
+}
+h2 {
+	font-size: 28px;
+	margin: 40px 0 18px;
+}
+h3 {
+	margin: 0 0 var(--space-md);
+}
+strong {
+	font-size: clamp(21px, 1.9vw, 34px);
+	color: #eef2ff;
+}
+button,
+select,
+input {
+	padding: 7px var(--space-md);
+	border: 1px solid var(--line);
+	background: #242935;
+	border-radius: var(--radius);
+	color: #dae4fa;
+}
+button,
+select,
+summary {
+	cursor: pointer;
+}
+button:disabled {
+	opacity: 0.45;
+}
+header select {
+	border-radius: 24px;
+	padding: 7px var(--space-lg);
+}
+.logo {
+	font-size: 24px;
+	font-weight: 650;
+	letter-spacing: -1px;
+}

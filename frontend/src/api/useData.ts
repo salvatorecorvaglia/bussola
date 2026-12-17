@@ -1,16 +1,26 @@
 import { useEffect, useRef, useState } from "react";
 import { subscribe } from "./live.ts";
-import { execute, type RequestSpec, type StreamSpec } from "./transport.ts";
+import {
+	ApiFailure,
+	execute,
+	type RequestSpec,
+	type StreamSpec,
+} from "./transport.ts";
+import { onVisibility } from "./visibility.ts";
 export function useData<T extends object>(
-	{ url, body }: RequestSpec<T>,
+	{ url, body, validate }: RequestSpec<T>,
 	stream?: StreamSpec<T>,
+	paused = false,
 ) {
-	const [data, set] = useState<Partial<T>>({}),
-		[loading, busyState] = useState(true),
-		[updated, stamp] = useState<Date>(),
-		[mode, changeMode] = useState("Connecting"),
-		[error, fail] = useState(""),
+	const [data, setData] = useState<Partial<T>>({}),
+		[loading, setLoading] = useState(true),
+		[updated, setUpdated] = useState<Date>(),
+		[mode, setMode] = useState("Connecting"),
+		[error, setError] = useState(""),
 		refresh = useRef<() => void>(() => {});
+	const [status, setStatus] = useState<number>();
+	const initialized = useRef(false);
+	const validateEvent = stream?.validate;
 	const streamURL = stream?.streamURL;
 	useEffect(() => {
 		let stop = () => {};
@@ -22,44 +32,52 @@ export function useData<T extends object>(
 				version = 0;
 			function receive(value: T) {
 				if (!ctrl.signal.aborted) {
+					setStatus(undefined);
 					version++;
-					set(value);
-					busyState(false);
-					stamp(new Date());
-					fail("");
+					setData(value);
+					setLoading(false);
+					setUpdated(new Date());
+					setError("");
 				}
 			}
 			async function load() {
 				if (busy || ctrl.signal.aborted) return;
 				busy = true;
-				busyState(true);
-				if (!version) fail("");
+				setLoading(true);
+				if (!version) setError("");
 				const before = version;
 				try {
-					const value = await execute<T>({ url, body }, ctrl.signal);
+					const value = await execute<T>({ url, body, validate }, ctrl.signal);
 					if (before === version) receive(value);
 				} catch (e) {
-					if (!ctrl.signal.aborted && before === version)
-						fail(e instanceof Error ? e.message : "Request failed");
+					if (!ctrl.signal.aborted && before === version) {
+						setStatus(e instanceof ApiFailure ? e.status : undefined);
+						setError(e instanceof Error ? e.message : "Request failed");
+					}
 				} finally {
 					busy = false;
-					if (!ctrl.signal.aborted) busyState(false);
+					if (!ctrl.signal.aborted) setLoading(false);
 				}
 			}
 			refresh.current = load;
 			const close = streamURL
 				? subscribe<T>(
 						streamURL,
-						receive,
+						(event) => {
+							if (!validateEvent?.(event)) throw new ApiFailure(502);
+							receive(event);
+						},
 						() => {
-							busyState(false);
-							fail("Network data unavailable");
+							setLoading(false);
+							setError("Network data unavailable");
 						},
 						load,
-						changeMode,
+						setMode,
 					)
 				: undefined;
-			if (!streamURL) load();
+			if (!streamURL && (!paused || !initialized.current)) load();
+			else if (paused) setLoading(false);
+			initialized.current = true;
 			stop = () => {
 				refresh.current = () => {};
 				ctrl.abort();
@@ -67,12 +85,12 @@ export function useData<T extends object>(
 			};
 		}
 		start();
-		document.addEventListener("visibilitychange", start);
+		const unsubscribe = onVisibility(start);
 		return () => {
 			stop();
-			document.removeEventListener("visibilitychange", start);
+			unsubscribe();
 		};
-	}, [url, body, streamURL]);
+	}, [url, body, streamURL, paused, validate, validateEvent]);
 	const stale = ("stale" in data && data.stale) || (error && updated);
 	const state = stale
 		? "stale"
@@ -83,5 +101,13 @@ export function useData<T extends object>(
 			: error
 				? "error"
 				: "success";
-	return { data, state, mode, updated, error, reload: () => refresh.current() };
+	return {
+		status,
+		data,
+		state,
+		mode,
+		updated,
+		error,
+		reload: () => refresh.current(),
+	};
 }

@@ -10,7 +10,7 @@ import (
 
 func cleanConfig(t *testing.T) {
 	t.Helper()
-	for _, k := range []string{"LISTEN", "API_RPS", "PROVIDER_CONCURRENCY", "ABI_FILE", "ENABLED_NETWORKS"} {
+	for _, k := range []string{"LISTEN", "TRUSTED_PROXIES", "SSE_PER_PEER", "API_RPS", "PROVIDER_CONCURRENCY", "ABI_FILE", "ENABLED_NETWORKS"} {
 		t.Setenv(k, "")
 	}
 	if err := os.Unsetenv("ENABLED_NETWORKS"); err != nil {
@@ -52,7 +52,7 @@ func TestConfigOverrides(t *testing.T) {
 	t.Setenv("LISTEN", "127.0.0.1:8081")
 	t.Setenv("TESTNET_INDEXER_URL", "https://primary.invalid/path///")
 	t.Setenv("TESTNET_INDEXER_TOKEN", "first")
-	t.Setenv("TESTNET_INDEXER_FALLBACK_URL", "http://backup.invalid:8080/")
+	t.Setenv("TESTNET_INDEXER_FALLBACK_URL", "https://backup.invalid:8080/")
 	t.Setenv("TESTNET_INDEXER_FALLBACK_TOKEN", "second")
 	for _, tc := range []struct {
 		rate, slots string
@@ -67,7 +67,7 @@ func TestConfigOverrides(t *testing.T) {
 		if c.Listen != "127.0.0.1:8081" || c.RequestsPerSecond != tc.r || c.ProviderConcurrency != tc.s || len(c.Networks) != 1 || c.Networks["mainnet"] != nil {
 			t.Fatal("server overrides not applied")
 		}
-		if c.Networks["testnet"]["INDEXER"] != (config.Endpoint{URL: "https://primary.invalid/path", Token: "first", FallbackURL: "http://backup.invalid:8080", FallbackToken: "second"}) {
+		if c.Networks["testnet"]["INDEXER"] != (config.Endpoint{URL: "https://primary.invalid/path", Token: "first", FallbackURL: "https://backup.invalid:8080", FallbackToken: "second"}) {
 			t.Error("wrong indexer configuration")
 		}
 		if c.Networks["testnet"]["NFD"] != (config.Endpoint{URL: "https://api.testnet.nf.domains"}) {

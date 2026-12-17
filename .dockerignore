@@ -1,9 +1,9 @@
 # Dependencies
-node_modules/
-.pnpm-store/
+**/node_modules
+**/.pnpm-store
 
 # Build outputs
-dist/
+**/dist
 bin/
 backend/bussola
 backend/web/assets/

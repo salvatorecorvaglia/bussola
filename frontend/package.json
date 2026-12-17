@@ -5,7 +5,10 @@
 		"build": "tsc --noEmit && vite build",
 		"dev": "vite",
 		"gen:api": "node generate.mjs",
-		"check:api": "node generate.mjs --check"
+		"check:api": "node generate.mjs --check",
+		"test": "../tests/frontend/run.sh unit",
+		"test:browser": "../tests/frontend/run.sh browser",
+		"test:contract": "../tests/frontend/run.sh contract"
 	},
 	"dependencies": {
 		"react": "^19.3.1",
@@ -13,12 +16,18 @@
 		"react-router-dom": "^7.18.8"
 	},
 	"devDependencies": {
+		"@axe-core/playwright": "^4.14.1",
 		"@biomejs/biome": "^2.6.11",
+		"@playwright/test": "^1.66.0",
 		"@tailwindcss/vite": "^4.3.5",
+		"@testing-library/react": "^16.3.3",
 		"@types/react": "^19.3.4",
 		"@types/react-dom": "^19.3.0",
+		"ajv": "^8.20.0",
+		"jsdom": "^31.3.0",
 		"tailwindcss": "^4.3.5",
 		"typescript": "^7.0.2",
-		"vite": "^8.4.4"
+		"vite": "^8.4.4",
+		"vitest": "^5.1.2"
 	}
 }

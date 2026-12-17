@@ -20,7 +20,8 @@ export function target(v: string) {
 		return "number";
 	if (/^[A-Z2-7]{58}$/i.test(v)) return "address";
 	if (/^[A-Z2-7]{52}$/i.test(v)) return "tx";
-	if (/^[a-z0-9.]+\.algo$/i.test(v)) return "nfd";
+	if (v.length <= 253 && /^[a-z0-9]+([.][a-z0-9]+)*[.]algo$/i.test(v))
+		return "nfd";
 	return "";
 }
 export function utcTime(seconds: string) {

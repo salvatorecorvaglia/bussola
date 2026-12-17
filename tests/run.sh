@@ -1,10 +1,14 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/../backend"
+mkdir -p ../.cache
 export GOCACHE="$PWD/../.cache/go-build"
+overlay=$(mktemp "$PWD/../.cache/overlay.XXXXXXXX")
+trap 'rm -f "$overlay"' EXIT
+node ../tests/go-overlay.mjs > "$overlay"
 if [ "$#" -eq 0 ]; then
     node --test ../tests/*.test.mjs
-    go vet -overlay=../tests/overlay.json ./...
+    go vet -overlay="$overlay" ./...
     set -- -race -coverprofile=../.cache/tests.out
 fi
-exec go test -overlay=../tests/overlay.json -coverpkg=./... "$@" .
+go test -overlay="$overlay" -coverpkg=./... "$@" .

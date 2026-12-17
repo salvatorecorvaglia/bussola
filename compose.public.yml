@@ -1,0 +1,4 @@
+services:
+  bussola:
+    environment:
+      ENABLED_NETWORKS: mainnet,testnet

@@ -1,0 +1,15 @@
+services:
+  bussola:
+    build: .
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:8080:8080"
+    env_file:
+      - path: .env
+        required: false
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    environment:
+      ENABLED_NETWORKS: ${ENABLED_NETWORKS-mainnet,testnet,localnet}
+      PROVIDER_CONCURRENCY: ${PROVIDER_CONCURRENCY:-8}
+      LOCALNET_ALGOD_URL: ${LOCALNET_ALGOD_URL:-http://host.docker.internal:4001}
+      LOCALNET_INDEXER_URL: ${LOCALNET_INDEXER_URL:-http://host.docker.internal:8980}

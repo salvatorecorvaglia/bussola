@@ -1,0 +1,1715 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Bussola API",
+    "version": "1.0.0",
+    "description": "Read-only Algorand explorer. Upstream records may contain additional fields. Ledger integers are decimal strings."
+  },
+  "servers": [
+    {
+      "url": "/api/v1"
+    }
+  ],
+  "paths": {
+    "/health": {
+      "get": {
+        "operationId": "health",
+        "summary": "Check process liveness",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request or upstream error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ready": {
+      "get": {
+        "operationId": "ready",
+        "summary": "Check network readiness",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "network",
+            "schema": {
+              "$ref": "#/components/schemas/Network"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Readiness"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request or upstream error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Request limit exceeded",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Network unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/networks": {
+      "get": {
+        "operationId": "networks",
+        "summary": "List networks",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Networks"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request or upstream error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Request limit exceeded",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/dashboard": {
+      "get": {
+        "operationId": "dashboard",
+        "summary": "Get telemetry and recent activity",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "network",
+            "schema": {
+              "$ref": "#/components/schemas/Network"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Dashboard"
+                }
+              }
+            },
+            "headers": {
+              "X-Bussola-Stale": {
+                "schema": {
+                  "type": "boolean"
+                },
+                "description": "True when a cached snapshot is served after a failed refresh."
+              }
+            }
+          },
+          "default": {
+            "description": "Request or upstream error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Request limit exceeded",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/accounts/{address}": {
+      "get": {
+        "operationId": "account",
+        "summary": "Get an account summary",
+        "parameters": [
+          {
+            "name": "address",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "$ref": "#/components/schemas/Address"
+            }
+          },
+          {
+            "in": "query",
+            "name": "network",
+            "schema": {
+              "$ref": "#/components/schemas/Network"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Account"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request or upstream error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Request limit exceeded",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/transactions/{txid}": {
+      "get": {
+        "operationId": "transaction",
+        "summary": "Inspect a transaction",
+        "parameters": [
+          {
+            "name": "txid",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "$ref": "#/components/schemas/TxID"
+            }
+          },
+          {
+            "in": "query",
+            "name": "network",
+            "schema": {
+              "$ref": "#/components/schemas/Network"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransactionResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request or upstream error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Request limit exceeded",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/groups/{groupId}": {
+      "get": {
+        "operationId": "group",
+        "summary": "Inspect an atomic group in execution order",
+        "parameters": [
+          {
+            "name": "groupId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "$ref": "#/components/schemas/GroupID"
+            }
+          },
+          {
+            "in": "query",
+            "name": "network",
+            "schema": {
+              "$ref": "#/components/schemas/Network"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Group"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request or upstream error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Request limit exceeded",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/assets/{id}": {
+      "get": {
+        "operationId": "asset",
+        "summary": "Look up an asset",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "$ref": "#/components/schemas/UInt"
+            }
+          },
+          {
+            "in": "query",
+            "name": "network",
+            "schema": {
+              "$ref": "#/components/schemas/Network"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request or upstream error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Request limit exceeded",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/applications/{id}": {
+      "get": {
+        "operationId": "application",
+        "summary": "Look up an application",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "$ref": "#/components/schemas/UInt"
+            }
+          },
+          {
+            "in": "query",
+            "name": "network",
+            "schema": {
+              "$ref": "#/components/schemas/Network"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request or upstream error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Request limit exceeded",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/blocks/{round}": {
+      "get": {
+        "operationId": "block",
+        "summary": "Get a block",
+        "parameters": [
+          {
+            "name": "round",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "$ref": "#/components/schemas/UInt"
+            }
+          },
+          {
+            "in": "query",
+            "name": "network",
+            "schema": {
+              "$ref": "#/components/schemas/Network"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Block"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request or upstream error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Request limit exceeded",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/nfd/{name}": {
+      "get": {
+        "operationId": "resolve",
+        "summary": "Resolve a .algo name",
+        "parameters": [
+          {
+            "name": "name",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "$ref": "#/components/schemas/Text"
+            }
+          },
+          {
+            "in": "query",
+            "name": "network",
+            "schema": {
+              "$ref": "#/components/schemas/Network"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Resolution"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request or upstream error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Request limit exceeded",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/abi/decode": {
+      "post": {
+        "operationId": "decodeABI",
+        "summary": "Decode ARC-4 arguments including selector",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AbiResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request or upstream error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Request limit exceeded",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AbiInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/accounts/{address}/transactions": {
+      "get": {
+        "operationId": "history",
+        "summary": "List account transactions",
+        "parameters": [
+          {
+            "name": "address",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "$ref": "#/components/schemas/Address"
+            }
+          },
+          {
+            "in": "query",
+            "name": "network",
+            "schema": {
+              "$ref": "#/components/schemas/Network"
+            }
+          },
+          {
+            "in": "query",
+            "name": "next",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Opaque next-token from the previous page."
+          },
+          {
+            "in": "query",
+            "name": "type",
+            "schema": {
+              "$ref": "#/components/schemas/Filter"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransactionPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request or upstream error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Request limit exceeded",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/accounts/{address}/assets": {
+      "get": {
+        "operationId": "holdings",
+        "summary": "List account assets",
+        "parameters": [
+          {
+            "name": "address",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "$ref": "#/components/schemas/Address"
+            }
+          },
+          {
+            "in": "query",
+            "name": "network",
+            "schema": {
+              "$ref": "#/components/schemas/Network"
+            }
+          },
+          {
+            "in": "query",
+            "name": "next",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Opaque next-token from the previous page."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HoldingPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request or upstream error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Request limit exceeded",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/accounts/{address}/created-assets": {
+      "get": {
+        "operationId": "createdAssets",
+        "summary": "List account created-assets",
+        "parameters": [
+          {
+            "name": "address",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "$ref": "#/components/schemas/Address"
+            }
+          },
+          {
+            "in": "query",
+            "name": "network",
+            "schema": {
+              "$ref": "#/components/schemas/Network"
+            }
+          },
+          {
+            "in": "query",
+            "name": "next",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Opaque next-token from the previous page."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request or upstream error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Request limit exceeded",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/accounts/{address}/created-applications": {
+      "get": {
+        "operationId": "createdApps",
+        "summary": "List account created-applications",
+        "parameters": [
+          {
+            "name": "address",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "$ref": "#/components/schemas/Address"
+            }
+          },
+          {
+            "in": "query",
+            "name": "network",
+            "schema": {
+              "$ref": "#/components/schemas/Network"
+            }
+          },
+          {
+            "in": "query",
+            "name": "next",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Opaque next-token from the previous page."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request or upstream error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Request limit exceeded",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/accounts/{address}/created-apps": {
+      "get": {
+        "operationId": "createdAppsAlias",
+        "summary": "Compatibility alias for created-applications",
+        "parameters": [
+          {
+            "name": "address",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "$ref": "#/components/schemas/Address"
+            }
+          },
+          {
+            "in": "query",
+            "name": "network",
+            "schema": {
+              "$ref": "#/components/schemas/Network"
+            }
+          },
+          {
+            "in": "query",
+            "name": "next",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Opaque next-token from the previous page."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request or upstream error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Request limit exceeded",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "deprecated": true
+      }
+    },
+    "/dashboard/stream": {
+      "get": {
+        "operationId": "dashboardStream",
+        "summary": "Stream current dashboard snapshots",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "network",
+            "schema": {
+              "$ref": "#/components/schemas/Network"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "SSE messages contain Dashboard JSON. Named unavailable events carry an empty object. Reconnection receives the current snapshot.",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                },
+                "x-event-schema": {
+                  "$ref": "#/components/schemas/Dashboard"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request or upstream error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Text": {
+        "type": "string"
+      },
+      "Network": {
+        "type": "string",
+        "enum": [
+          "mainnet",
+          "testnet",
+          "localnet"
+        ],
+        "default": "mainnet"
+      },
+      "UInt": {
+        "type": "string",
+        "pattern": "^[0-9]{1,20}$",
+        "description": "Unsigned 64-bit ledger value as a decimal string."
+      },
+      "Address": {
+        "type": "string",
+        "pattern": "^[A-Z2-7]{58}$"
+      },
+      "TxID": {
+        "type": "string",
+        "pattern": "^[A-Z2-7]{52}$"
+      },
+      "GroupID": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_-]{43}$",
+        "description": "Unpadded base64url."
+      },
+      "Filter": {
+        "type": "string",
+        "enum": [
+          "pay",
+          "axfer",
+          "appl",
+          "acfg",
+          "keyreg",
+          "afrz"
+        ]
+      },
+      "Health": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "Readiness": {
+        "type": "object",
+        "properties": {
+          "ready": {
+            "type": "boolean"
+          },
+          "network": {
+            "$ref": "#/components/schemas/Network"
+          }
+        },
+        "required": [
+          "ready",
+          "network"
+        ]
+      },
+      "Networks": {
+        "type": "object",
+        "properties": {
+          "networks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Network"
+            },
+            "minItems": 1
+          },
+          "localNFD": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "networks",
+          "localNFD"
+        ]
+      },
+      "ApiError": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "minimum": 400,
+            "maximum": 599
+          },
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "error"
+        ]
+      },
+      "Resolution": {
+        "type": "object",
+        "properties": {
+          "address": {
+            "$ref": "#/components/schemas/Address"
+          }
+        },
+        "required": [
+          "address"
+        ]
+      },
+      "AbiInput": {
+        "type": "object",
+        "properties": {
+          "signature": {
+            "type": "string"
+          },
+          "args": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Text"
+            }
+          }
+        },
+        "required": [
+          "signature",
+          "args"
+        ]
+      },
+      "AbiResult": {
+        "type": "object",
+        "properties": {
+          "signature": {
+            "type": "string"
+          },
+          "values": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Text"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "signature",
+          "values"
+        ]
+      },
+      "Transaction": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/TxID"
+          },
+          "sender": {
+            "$ref": "#/components/schemas/Address"
+          },
+          "fee": {
+            "$ref": "#/components/schemas/UInt"
+          },
+          "operation": {
+            "type": "string"
+          },
+          "group": {
+            "type": "string"
+          },
+          "abi": {
+            "$ref": "#/components/schemas/AbiResult"
+          },
+          "tx-type": {
+            "type": "string"
+          },
+          "confirmed-round": {
+            "$ref": "#/components/schemas/UInt"
+          },
+          "intra-round-offset": {
+            "$ref": "#/components/schemas/UInt"
+          },
+          "inner-txns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Transaction"
+            }
+          },
+          "payment-transaction": {
+            "type": "object",
+            "properties": {
+              "amount": {
+                "$ref": "#/components/schemas/UInt"
+              },
+              "receiver": {
+                "$ref": "#/components/schemas/Address"
+              }
+            }
+          },
+          "asset-transfer-transaction": {
+            "type": "object",
+            "properties": {
+              "amount": {
+                "$ref": "#/components/schemas/UInt"
+              },
+              "receiver": {
+                "$ref": "#/components/schemas/Address"
+              },
+              "asset-id": {
+                "$ref": "#/components/schemas/UInt"
+              }
+            }
+          },
+          "application-transaction": {
+            "type": "object",
+            "properties": {
+              "application-id": {
+                "$ref": "#/components/schemas/UInt"
+              },
+              "application-args": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Text"
+                }
+              }
+            }
+          }
+        },
+        "required": [
+          "tx-type",
+          "sender"
+        ]
+      },
+      "Block": {
+        "type": "object",
+        "properties": {
+          "round": {
+            "$ref": "#/components/schemas/UInt"
+          },
+          "timestamp": {
+            "$ref": "#/components/schemas/UInt"
+          },
+          "count": {
+            "$ref": "#/components/schemas/UInt"
+          },
+          "proposer": {
+            "$ref": "#/components/schemas/Address"
+          },
+          "transactions": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Transaction"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "txn-counter": {
+            "$ref": "#/components/schemas/UInt"
+          }
+        },
+        "required": [
+          "round",
+          "timestamp"
+        ]
+      },
+      "Dashboard": {
+        "type": "object",
+        "properties": {
+          "round": {
+            "$ref": "#/components/schemas/UInt"
+          },
+          "stake": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UInt"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "indexed": {
+            "$ref": "#/components/schemas/UInt"
+          },
+          "seconds": {
+            "type": "number"
+          },
+          "tps": {
+            "type": "number"
+          },
+          "blocks": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Block"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "transactions": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Transaction"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "stale": {
+            "type": "boolean"
+          },
+          "degraded": {
+            "type": "boolean"
+          },
+          "asOf": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "warning": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "round",
+          "stake"
+        ]
+      },
+      "Account": {
+        "type": "object",
+        "properties": {
+          "address": {
+            "$ref": "#/components/schemas/Address"
+          },
+          "amount": {
+            "$ref": "#/components/schemas/UInt"
+          },
+          "status": {
+            "type": "string"
+          },
+          "min-balance": {
+            "$ref": "#/components/schemas/UInt"
+          },
+          "auth-addr": {
+            "$ref": "#/components/schemas/Address"
+          }
+        },
+        "required": [
+          "address",
+          "amount"
+        ]
+      },
+      "AssetParams": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "$ref": "#/components/schemas/UInt"
+          },
+          "decimals": {
+            "$ref": "#/components/schemas/UInt"
+          },
+          "creator": {
+            "$ref": "#/components/schemas/Address"
+          },
+          "name": {
+            "type": "string"
+          },
+          "unit-name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "total",
+          "decimals",
+          "creator"
+        ]
+      },
+      "Asset": {
+        "type": "object",
+        "properties": {
+          "index": {
+            "$ref": "#/components/schemas/UInt"
+          },
+          "params": {
+            "$ref": "#/components/schemas/AssetParams"
+          }
+        },
+        "required": [
+          "index",
+          "params"
+        ]
+      },
+      "Holding": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "$ref": "#/components/schemas/UInt"
+          },
+          "params": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AssetParams"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "asset-id": {
+            "$ref": "#/components/schemas/UInt"
+          }
+        },
+        "required": [
+          "asset-id",
+          "amount"
+        ]
+      },
+      "Application": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/UInt"
+          },
+          "params": {
+            "type": "object",
+            "properties": {
+              "creator": {
+                "$ref": "#/components/schemas/Address"
+              },
+              "approval-program": {
+                "type": "string"
+              },
+              "clear-state-program": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "creator"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "params"
+        ]
+      },
+      "ApplicationResult": {
+        "type": "object",
+        "properties": {
+          "application": {
+            "$ref": "#/components/schemas/Application"
+          }
+        },
+        "required": [
+          "application"
+        ]
+      },
+      "AssetResult": {
+        "type": "object",
+        "properties": {
+          "asset": {
+            "$ref": "#/components/schemas/Asset"
+          }
+        },
+        "required": [
+          "asset"
+        ]
+      },
+      "TransactionResult": {
+        "type": "object",
+        "properties": {
+          "transaction": {
+            "$ref": "#/components/schemas/Transaction"
+          }
+        },
+        "required": [
+          "transaction"
+        ]
+      },
+      "Group": {
+        "type": "object",
+        "properties": {
+          "transactions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Transaction"
+            },
+            "minItems": 1
+          }
+        },
+        "required": [
+          "transactions"
+        ]
+      },
+      "TransactionPage": {
+        "type": "object",
+        "properties": {
+          "transactions": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Transaction"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "next-token": {
+            "type": "string"
+          },
+          "current-round": {
+            "$ref": "#/components/schemas/UInt"
+          }
+        }
+      },
+      "HoldingPage": {
+        "type": "object",
+        "properties": {
+          "assets": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Holding"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "next-token": {
+            "type": "string"
+          },
+          "current-round": {
+            "$ref": "#/components/schemas/UInt"
+          }
+        }
+      },
+      "AssetPage": {
+        "type": "object",
+        "properties": {
+          "assets": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Asset"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "next-token": {
+            "type": "string"
+          },
+          "current-round": {
+            "$ref": "#/components/schemas/UInt"
+          }
+        }
+      },
+      "ApplicationPage": {
+        "type": "object",
+        "properties": {
+          "applications": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Application"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "next-token": {
+            "type": "string"
+          },
+          "current-round": {
+            "$ref": "#/components/schemas/UInt"
+          }
+        }
+      }
+    }
+  }
+}

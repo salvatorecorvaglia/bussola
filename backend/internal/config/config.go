@@ -1,0 +1,95 @@
+package config
+
+import (
+	"bussola/internal/decoder"
+	"encoding/json"
+	"fmt"
+	"net/url"
+	"os"
+	"strconv"
+	"strings"
+)
+
+func env(k, d string) string {
+	if v := os.Getenv(k); v != "" {
+		return v
+	}
+	return d
+}
+
+type Endpoint struct{ URL, Token, FallbackURL, FallbackToken string }
+type Config struct {
+	Listen              string
+	ProviderConcurrency int
+	RequestsPerSecond   int
+	Networks            map[string]map[string]Endpoint
+	Signatures          map[string]decoder.Signatures
+}
+
+func Load() (Config, error) {
+	cfg := Config{Listen: env("LISTEN", ":8080"), Networks: make(map[string]map[string]Endpoint)}
+	rate, err := strconv.Atoi(env("API_RPS", "30"))
+	if err != nil || rate < 1 || rate > 100000 {
+		return Config{}, fmt.Errorf("API_RPS must be between 1 and 100000")
+	}
+	cfg.RequestsPerSecond = rate
+	cfg.ProviderConcurrency, err = strconv.Atoi(env("PROVIDER_CONCURRENCY", "8"))
+	if err != nil || cfg.ProviderConcurrency < 1 || cfg.ProviderConcurrency > 1024 {
+		return Config{}, fmt.Errorf("PROVIDER_CONCURRENCY must be between 1 and 1024")
+	}
+	enabled, set := os.LookupEnv("ENABLED_NETWORKS")
+	if !set {
+		enabled = "mainnet,testnet,localnet"
+	}
+	for _, raw := range strings.Split(enabled, ",") {
+		n := strings.TrimSpace(raw)
+		if (n != "mainnet" && n != "testnet" && n != "localnet") || cfg.Networks[n] != nil {
+			return Config{}, fmt.Errorf("invalid or duplicate ENABLED_NETWORKS entry %q", n)
+		}
+		cfg.Networks[n] = make(map[string]Endpoint)
+		for _, kind := range []string{"ALGOD", "INDEXER", "NFD"} {
+			host := map[string]string{"ALGOD": "https://" + n + "-api.4160.nodely.dev", "INDEXER": "https://" + n + "-idx.4160.nodely.dev", "NFD": "https://api.nf.domains"}[kind]
+			if n == "testnet" && kind == "NFD" {
+				host = "https://api.testnet.nf.domains"
+			}
+			if n == "localnet" {
+				host = map[string]string{"ALGOD": "http://localhost:4001", "INDEXER": "http://localhost:8980"}[kind]
+			}
+			key := strings.ToUpper(n) + "_" + kind
+			host = env(key+"_URL", host)
+
+			if host != "" && strings.TrimRight(host, "/") == "" {
+				return Config{}, fmt.Errorf("invalid %s endpoint", key)
+			}
+			ep := Endpoint{URL: strings.TrimRight(host, "/"), Token: os.Getenv(key + "_TOKEN")}
+			if kind != "NFD" {
+				fallback := os.Getenv(key + "_FALLBACK_URL")
+				ep.FallbackURL = strings.TrimRight(fallback, "/")
+				if fallback != "" && ep.FallbackURL == "" {
+					return Config{}, fmt.Errorf("invalid %s fallback", key)
+				}
+				ep.FallbackToken = os.Getenv(key + "_FALLBACK_TOKEN")
+			}
+			for _, raw := range []string{ep.URL, ep.FallbackURL} {
+				if raw == "" {
+					continue
+				}
+				u, err := url.Parse(raw)
+				if err != nil || u.Hostname() == "" || (u.Scheme != "http" && u.Scheme != "https") || u.User != nil || u.ForceQuery || u.RawQuery != "" || strings.Contains(raw, "#") {
+					return Config{}, fmt.Errorf("invalid %s endpoint", key)
+				}
+			}
+			cfg.Networks[n][kind] = ep
+		}
+	}
+	if file := os.Getenv("ABI_FILE"); file != "" {
+		data, err := os.ReadFile(file)
+		if err != nil {
+			return Config{}, err
+		}
+		if err = json.Unmarshal(data, &cfg.Signatures); err != nil {
+			return Config{}, err
+		}
+	}
+	return cfg, nil
+}

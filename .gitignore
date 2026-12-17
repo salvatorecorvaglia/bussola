@@ -1,0 +1,59 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build outputs
+bin/
+dist/
+backend/web/assets/
+backend/web/index.html
+*.tsbuildinfo
+
+# Caches
+.cache/
+
+# Environment files
+.env
+.env.*
+!.env.example
+
+# Go artifacts
+*.out
+backend/bussola
+
+# Logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# Editor and OS files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+
+# AI Tools & Agents
+.openai/
+.chatgpt/
+gpt-config.json
+openai.config.json
+.anthropic/
+.claude/
+claude.config.json
+claude-settings.json
+.prompts/
+.prompt-cache/
+.ai/
+.gemini/
+.antigravity/
+.antigravitycli/
+.copilot/
+.codex/
+.agents/
+.opencode/
+.cagent/
+.cursor/
+.windsurf/
+.cline/
+CLAUDE.md

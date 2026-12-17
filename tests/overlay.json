@@ -1,0 +1,15 @@
+{
+  "Replace": {
+    "stream_test.go": "../tests/stream_test.go",
+    "config_test.go": "../tests/config_test.go",
+    "api_test.go": "../tests/api_test.go",
+    "lookup_test.go": "../tests/lookup_test.go",
+    "readiness_test.go": "../tests/readiness_test.go",
+    "dashboard_test.go": "../tests/dashboard_test.go",
+    "gateway_test.go": "../tests/gateway_test.go",
+    "cache_test.go": "../tests/cache_test.go",
+    "identity_test.go": "../tests/identity_test.go",
+    "ledger_test.go": "../tests/ledger_test.go",
+    "decoder_test.go": "../tests/decoder_test.go"
+  }
+}

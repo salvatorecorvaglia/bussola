@@ -1,0 +1,10 @@
+{
+	"files": {
+		"includes": ["src/**", "*.ts", "*.mjs", "*.json"]
+	},
+	"css": {
+		"parser": {
+			"tailwindDirectives": true
+		}
+	}
+}

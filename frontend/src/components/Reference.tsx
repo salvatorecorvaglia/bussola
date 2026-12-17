@@ -1,0 +1,33 @@
+import { useEffect, useState } from "react";
+import { Link, useLocation } from "react-router-dom";
+export function Ref({ id, to }: { id: string; to?: string }) {
+	const { search } = useLocation();
+	const [msg, set] = useState("⧉");
+	useEffect(() => {
+		if (msg === "⧉") return;
+		const timer = setTimeout(() => set("⧉"), 1400);
+		return () => clearTimeout(timer);
+	}, [msg]);
+	if (!id) return <>—</>;
+	const label = id.length > 20 ? `${id.slice(0, 8)}…${id.slice(-6)}` : id;
+	return (
+		<span className="hash" title={id}>
+			{to ? <Link to={to + search}>{label}</Link> : label}
+			<button
+				type="button"
+				aria-label={`Copy ${id}`}
+				aria-live="polite"
+				onClick={async () => {
+					try {
+						await navigator.clipboard.writeText(id);
+						set("✓");
+					} catch {
+						set("Failed");
+					}
+				}}
+			>
+				{msg}
+			</button>
+		</span>
+	);
+}

@@ -1,6 +1,6 @@
 # Bussola
 
-Bussola is a read-only Algorand explorer for MainNet, TestNet, and LocalNet.
+Bussola is a read-only Algorand explorer for MainNet and TestNet.
 Follow new blocks on the live dashboard, inspect transactions and accounts,
 look up assets and applications, and decode ABI calls. The React frontend
 queries a Go API that fetches and caches data from Algod and the Indexer.
@@ -38,7 +38,7 @@ curl -fsS 'http://localhost:8080/api/v1/blocks/7?network=testnet'
 The health check confirms the server is running. Readiness checks the selected
 network's Algod and Indexer and returns HTTP 503 if either fails its checks.
 Network-specific requests default to `mainnet`. Specify `?network=testnet`
-or `?network=localnet` to switch networks.
+to switch networks.
 
 The server exposes the [OpenAPI contract](backend/internal/api/openapi.json)
 at `/api/v1/openapi.json`. After editing the contract, run `pnpm gen:api`
@@ -52,7 +52,7 @@ your shell before starting the server.
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `ENABLED_NETWORKS` | `mainnet,testnet,localnet` | Comma-separated list of networks to serve |
+| `ENABLED_NETWORKS` | `mainnet,testnet` | Comma-separated list of networks to serve |
 | `LISTEN` | `:8080` | Go server listen address |
 | `BIND_ADDRESS` | `127.0.0.1` | Host interface for the Compose port mapping |
 | `API_RPS` | `30` | Requests per second per direct peer, per process |
@@ -64,11 +64,6 @@ variables such as `MAINNET_ALGOD_URL` and `MAINNET_ALGOD_TOKEN`. Replace
 `MAINNET` with the network name and `ALGOD` with `INDEXER` or `NFD` as needed.
 Algod and Indexer also support secondary providers, for example
 `TESTNET_INDEXER_FALLBACK_URL` and `TESTNET_INDEXER_FALLBACK_TOKEN`.
-
-For LocalNet, start your own Algod and Indexer on ports 4001 and 8980 and
-set `LOCALNET_ALGOD_TOKEN` and `LOCALNET_INDEXER_TOKEN` as required.
-The Go process uses `localhost` by default. Compose uses
-`host.docker.internal` to reach services on the host.
 
 ## Production build and Docker
 
@@ -93,9 +88,7 @@ Then run the following from the project root with Docker Compose.
 docker compose up --build
 ```
 
-Open [localhost:8080](http://localhost:8080). To exclude LocalNet, use
-`docker compose -f docker-compose.yml -f compose.public.yml up --build`.
-The override keeps the same host binding.
+Open [localhost:8080](http://localhost:8080).
 
 ## Tests
 
@@ -109,3 +102,25 @@ It writes coverage to `.cache/tests.out`. Register new Go tests in
 [tests/overlay.json](tests/overlay.json) so the runner includes them.
 Running `go test ./...` directly in `backend/` skips the overlay tests.
 See [the testing audit](TESTING-AUDIT.md) for coverage gaps and regression cases.
+
+---
+
+## Contributing 🤝
+
+Contributions are welcome! Please see [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
+
+## Changelog 📜
+
+Detailed release history and version changes can be found in [CHANGELOG.md](CHANGELOG.md).
+
+## Security 🔐
+
+If you discover a security vulnerability, please see our [Security Policy](SECURITY.md).
+
+## License 📝
+
+Distributed under the MIT License. See [LICENSE](LICENSE) for more information.
+
+## Author ✍️
+
+[Salvatore Corvaglia](https://github.com/salvatorecorvaglia)

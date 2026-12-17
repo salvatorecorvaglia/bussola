@@ -10,7 +10,7 @@ import "./style.css";
 
 import { networks, networkValues } from "./api/generated.ts";
 import { useData } from "./api/useData.ts";
-import { LocalNFD, preference } from "./app/preferences.ts";
+import { preference } from "./app/preferences.ts";
 import { DataState } from "./components/DataState.tsx";
 import { Detail, isKind } from "./Detail.tsx";
 import { ErrorBoundary } from "./ErrorBoundary.tsx";
@@ -40,40 +40,38 @@ export function App() {
 	return (
 		<div>
 			<ErrorBoundary key={pathname + net}>
-				<LocalNFD.Provider value={!!data.localNFD}>
-					<main>
-						<header>
-							{kind ? (
-								<Link className="logo" to={`/${net}`}>
-									Bussola
-								</Link>
-							) : (
-								<span>Algorand explorer</span>
-							)}
-							<select
-								aria-label="Network"
-								value={network}
-								onChange={(e) => {
-									preference("network", e.target.value);
-									go(`/?network=${e.target.value}`);
-								}}
-							>
-								{enabled.map((n) => (
-									<option key={n} value={n.toLowerCase()}>
-										{n[0].toUpperCase() + n.slice(1)}
-									</option>
-								))}
-							</select>{" "}
-						</header>
-						{!kind ? (
-							<Home net={net} />
-						) : isKind(kind) && id ? (
-							<Detail kind={kind} id={id} net={net} />
+				<main>
+					<header>
+						{kind ? (
+							<Link className="logo" to={`/${net}`}>
+								Bussola
+							</Link>
 						) : (
-							"Page not found"
+							<span>Algorand explorer</span>
 						)}
-					</main>
-				</LocalNFD.Provider>
+						<select
+							aria-label="Network"
+							value={network}
+							onChange={(e) => {
+								preference("network", e.target.value);
+								go(`/?network=${e.target.value}`);
+							}}
+						>
+							{enabled.map((n) => (
+								<option key={n} value={n.toLowerCase()}>
+									{n[0].toUpperCase() + n.slice(1)}
+								</option>
+							))}
+						</select>{" "}
+					</header>
+					{!kind ? (
+						<Home net={net} />
+					) : isKind(kind) && id ? (
+						<Detail kind={kind} id={id} net={net} />
+					) : (
+						"Page not found"
+					)}
+				</main>
 			</ErrorBoundary>
 		</div>
 	);

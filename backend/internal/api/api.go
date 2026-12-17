@@ -19,17 +19,16 @@ var contract []byte
 
 type API struct {
 	services map[string]explorer.Service
-	localNFD bool
 	limits   *limiter
 	streams  map[string]*hub
 }
 
-func New(services map[string]explorer.Service, localNFD bool, rate int) http.Handler {
+func New(services map[string]explorer.Service, rate int) http.Handler {
 	streams := make(map[string]*hub)
 	for name, service := range services {
 		streams[name] = newHub(service.Dashboard)
 	}
-	return API{services, localNFD, newLimiter(rate), streams}
+	return API{services, newLimiter(rate), streams}
 }
 
 func (api API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -98,12 +97,12 @@ func (api API) route(r *http.Request) (ledger.Record, int) {
 	}
 	if len(p) == 1 && p[0] == "networks" {
 		names := []string{}
-		for _, name := range []string{"mainnet", "testnet", "localnet"} {
+		for _, name := range []string{"mainnet", "testnet"} {
 			if _, ok := api.services[name]; ok {
 				names = append(names, name)
 			}
 		}
-		return ledger.Record{"networks": names, "localNFD": api.localNFD}, 200
+		return ledger.Record{"networks": names}, 200
 	}
 	if p[0] == "abi" {
 		if len(p) != 2 || p[1] != "decode" {

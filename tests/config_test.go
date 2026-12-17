@@ -16,7 +16,7 @@ func cleanConfig(t *testing.T) {
 	if err := os.Unsetenv("ENABLED_NETWORKS"); err != nil {
 		t.Fatal(err)
 	}
-	for _, network := range []string{"MAINNET", "TESTNET", "LOCALNET"} {
+	for _, network := range []string{"MAINNET", "TESTNET"} {
 		for _, kind := range []string{"ALGOD", "INDEXER", "NFD"} {
 			for _, suffix := range []string{"URL", "TOKEN", "FALLBACK_URL", "FALLBACK_TOKEN"} {
 				t.Setenv(network+"_"+kind+"_"+suffix, "")
@@ -31,7 +31,7 @@ func TestConfigDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.Listen != ":8080" || c.RequestsPerSecond != 30 || c.ProviderConcurrency != 8 || len(c.Networks) != 3 {
+	if c.Listen != ":8080" || c.RequestsPerSecond != 30 || c.ProviderConcurrency != 8 || len(c.Networks) != 2 {
 		t.Fatal("unexpected server defaults")
 	}
 	for _, tc := range []struct{ network, kind, url string }{
@@ -39,7 +39,6 @@ func TestConfigDefaults(t *testing.T) {
 		{"testnet", "INDEXER", "https://testnet-idx.4160.nodely.dev"},
 		{"mainnet", "NFD", "https://api.nf.domains"},
 		{"testnet", "NFD", "https://api.testnet.nf.domains"},
-		{"localnet", "NFD", ""}, {"localnet", "ALGOD", "http://localhost:4001"}, {"localnet", "INDEXER", "http://localhost:8980"},
 	} {
 		if c.Networks[tc.network][tc.kind].URL != tc.url {
 			t.Errorf("unexpected %s %s default", tc.network, tc.kind)
@@ -49,14 +48,12 @@ func TestConfigDefaults(t *testing.T) {
 
 func TestConfigOverrides(t *testing.T) {
 	cleanConfig(t)
-	t.Setenv("ENABLED_NETWORKS", " testnet , localnet ")
+	t.Setenv("ENABLED_NETWORKS", " testnet ")
 	t.Setenv("LISTEN", "127.0.0.1:8081")
 	t.Setenv("TESTNET_INDEXER_URL", "https://primary.invalid/path///")
 	t.Setenv("TESTNET_INDEXER_TOKEN", "first")
 	t.Setenv("TESTNET_INDEXER_FALLBACK_URL", "http://backup.invalid:8080/")
 	t.Setenv("TESTNET_INDEXER_FALLBACK_TOKEN", "second")
-	t.Setenv("LOCALNET_NFD_URL", "http://localhost:9000/")
-	t.Setenv("LOCALNET_NFD_FALLBACK_URL", "https://unused.invalid")
 	for _, tc := range []struct {
 		rate, slots string
 		r, s        int
@@ -67,13 +64,13 @@ func TestConfigOverrides(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if c.Listen != "127.0.0.1:8081" || c.RequestsPerSecond != tc.r || c.ProviderConcurrency != tc.s || len(c.Networks) != 2 || c.Networks["mainnet"] != nil {
+		if c.Listen != "127.0.0.1:8081" || c.RequestsPerSecond != tc.r || c.ProviderConcurrency != tc.s || len(c.Networks) != 1 || c.Networks["mainnet"] != nil {
 			t.Fatal("server overrides not applied")
 		}
 		if c.Networks["testnet"]["INDEXER"] != (config.Endpoint{URL: "https://primary.invalid/path", Token: "first", FallbackURL: "http://backup.invalid:8080", FallbackToken: "second"}) {
 			t.Error("wrong indexer configuration")
 		}
-		if c.Networks["localnet"]["NFD"] != (config.Endpoint{URL: "http://localhost:9000"}) {
+		if c.Networks["testnet"]["NFD"] != (config.Endpoint{URL: "https://api.testnet.nf.domains"}) {
 			t.Error("unexpected NFD configuration")
 		}
 	}
@@ -84,7 +81,7 @@ func TestConfigInvalid(t *testing.T) {
 	urls := []string{"///", "relative", "ftp://host", "https://", "https://user:secret@host", "https://host?", "https://host?q=1", "https://host#fragment", "https://%zz"}
 	for key, values := range map[string][]string{
 		"API_RPS": {"0", "100001", "abc"}, "PROVIDER_CONCURRENCY": {"-1", "0", "1025", "1.5"},
-		"ENABLED_NETWORKS":  {"", "mainnet, mainnet", "unknown", "localnet,"},
+		"ENABLED_NETWORKS":  {"", "mainnet, mainnet", "unknown", "testnet,"},
 		"MAINNET_ALGOD_URL": urls, "MAINNET_INDEXER_FALLBACK_URL": urls,
 	} {
 		for _, value := range values {

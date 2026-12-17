@@ -42,7 +42,7 @@ func TestAccountPagination(t *testing.T) {
 				}
 				return result, 200
 			})
-			h := api.New(map[string]explorer.Service{"testnet": explorer.New(source, "testnet", nil)}, false, 30)
+			h := api.New(map[string]explorer.Service{"testnet": explorer.New(source, "testnet", nil)}, 30)
 			path := "accounts/" + zeroAddress + "/" + collection + "?network=testnet&next=" + url.QueryEscape(cursor)
 			if collection == "transactions" {
 				path += "&type=pay"

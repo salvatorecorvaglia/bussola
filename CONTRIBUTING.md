@@ -10,8 +10,7 @@ and code changes are all welcome.
 - For large or behavior-changing work, open an issue first to discuss the
   approach.
 - Please be respectful and constructive in issues, reviews, and discussions.
-- Do not report security vulnerabilities in a public issue. Follow
-  [SECURITY.md](SECURITY.md) instead.
+- Do not report security vulnerabilities in a public issue.
 
 ## Requirements
 
@@ -48,30 +47,15 @@ Requests under `/api` are proxied to `http://localhost:8080`; update
 [frontend/vite.config.ts](frontend/vite.config.ts) if you change the backend
 port.
 
-See [README.md](README.md) for configuration variables, LocalNet setup, and
-Docker instructions. Use [.env.example](.env.example) as a reference and never
-commit `.env` files, tokens, or other secrets.
-
-## Project layout
-
-- `backend/` — Go API server using `net/http`, embedding the built frontend.
-  Packages under `backend/internal/` contain the HTTP API and OpenAPI contract
-  (`api`), configuration (`config`), upstream gateway and caching (`gateway`,
-  `cache`), network services (`explorer`), and ABI/Ledger helpers.
-- `frontend/` — React, TypeScript, Vite, and Tailwind CSS UI. The API client in
-  `frontend/src/api/generated.ts` is generated from the OpenAPI contract.
-- `tests/` — Go and Node tests, plus `run.sh` and `overlay.json`.
-- Root documentation — `README.md`, `CHANGELOG.md`, `SECURITY.md`, and
-  `CONTRIBUTORS.md`.
+Use [.env.example](.env.example) as a reference and never commit
+`.env` files, tokens, or other secrets.
 
 ## Making changes
 
 1. Create a branch from `main`.
 2. Keep each pull request focused on one logical change.
 3. Update documentation when behavior or configuration changes.
-4. Add notable user-facing changes under `Unreleased` in
-   [CHANGELOG.md](CHANGELOG.md), following
-   [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
+4. Add notable user-facing changes under `Unreleased`.
 5. Avoid committing generated or build output such as `node_modules/`,
    `frontend/dist/`, `backend/web/assets/`, or `.cache/`.
 
@@ -119,7 +103,7 @@ pnpm exec biome check .
 ```
 
 **Build note:** `pnpm build` currently fails its TypeScript check with TS2882
-for the CSS import in `src/main.tsx` (see [README.md](README.md)). Until that
+for the CSS import in `src/main.tsx`. Until that
 is fixed, verify the production frontend build with:
 
 ```sh
@@ -143,11 +127,3 @@ Describe what changed, why, how you tested it, and any related issue. Make sure
 the tests and relevant checks pass before requesting review, and respond to
 review feedback. Maintainers will review and may request changes before
 merging.
-
-By contributing, you agree that your contributions are licensed under the
-project's [MIT License](LICENSE).
-
-## Contributors
-
-Contributors are recognized in [CONTRIBUTORS.md](CONTRIBUTORS.md). Thank you
-for contributing!

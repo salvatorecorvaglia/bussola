@@ -1,7 +1,7 @@
 // Generated from OpenAPI. Run pnpm gen:api to update.
 import { request, segment, streamRequest } from "./transport.ts";
 export type Text = string;
-export type Network = "mainnet" | "testnet" | "localnet";
+export type Network = "mainnet" | "testnet";
 export type UInt = string;
 export type Address = string;
 export type TxID = string;
@@ -9,7 +9,7 @@ export type GroupID = string;
 export type Filter = "pay" | "axfer" | "appl" | "acfg" | "keyreg" | "afrz";
 export type Health = { ok: boolean };
 export type Readiness = { ready: boolean; network: Network };
-export type Networks = { networks: Array<Network>; localNFD: boolean };
+export type Networks = { networks: Array<Network> };
 export type ApiError = { code: number; error: string };
 export type Resolution = { address: Address };
 export type AbiInput = { signature: string; args: Array<Text> };
@@ -109,7 +109,7 @@ export type ApplicationPage = {
 	"next-token"?: string;
 	"current-round"?: UInt;
 };
-export const networkValues = ["mainnet", "testnet", "localnet"] as const;
+export const networkValues = ["mainnet", "testnet"] as const;
 export const filterValues = [
 	"pay",
 	"axfer",

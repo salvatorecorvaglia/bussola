@@ -1110,8 +1110,7 @@
         "type": "string",
         "enum": [
           "mainnet",
-          "testnet",
-          "localnet"
+          "testnet"
         ],
         "default": "mainnet"
       },
@@ -1179,14 +1178,10 @@
               "$ref": "#/components/schemas/Network"
             },
             "minItems": 1
-          },
-          "localNFD": {
-            "type": "boolean"
           }
         },
         "required": [
-          "networks",
-          "localNFD"
+          "networks"
         ]
       },
       "ApiError": {

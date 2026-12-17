@@ -28,7 +28,7 @@ func openStream(t *testing.T, h http.Handler, w http.ResponseWriter, path string
 }
 
 func streamHandler(s explorer.Service) http.Handler {
-	return api.New(map[string]explorer.Service{"mainnet": s}, false, 1000)
+	return api.New(map[string]explorer.Service{"mainnet": s}, 1000)
 }
 
 // Read the recorder only after all writers have blocked in the simulated clock.

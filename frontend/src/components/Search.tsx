@@ -1,11 +1,9 @@
-import { useContext, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { resolve } from "../api/generated.ts";
 import { execute, networkOf } from "../api/transport.ts";
-import { LocalNFD } from "../app/preferences.ts";
 import { target } from "../util.ts";
 export function Search({ net, home = false }: { net: string; home?: boolean }) {
-	const localNFD = useContext(LocalNFD);
 	const pending = useRef<AbortController | null>(null);
 	const [resolving, loading] = useState(false);
 	const first = useRef<HTMLAnchorElement>(null);
@@ -45,8 +43,6 @@ export function Search({ net, home = false }: { net: string; home?: boolean }) {
 					);
 				if (kind === "number") return first.current?.focus();
 				if (kind === "nfd") {
-					if (networkOf(net) === "localnet" && !localNFD)
-						return fail("Name resolution is disabled on Localnet");
 					pending.current?.abort();
 					const ctrl = new AbortController();
 					pending.current = ctrl;

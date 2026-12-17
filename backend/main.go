@@ -59,7 +59,7 @@ func handler(cfg config.Config, transport http.RoundTripper) http.Handler {
 		services[name] = explorer.New(source, name, cfg.Signatures[name])
 	}
 	mux := http.NewServeMux()
-	mux.Handle("/api/", api.New(services, cfg.Networks["localnet"]["NFD"].URL != "", cfg.RequestsPerSecond))
+	mux.Handle("/api/", api.New(services, cfg.RequestsPerSecond))
 	sub, _ := fs.Sub(web, "web")
 	files := http.FileServerFS(sub)
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {

@@ -37,7 +37,7 @@ func TestAPIValidation(t *testing.T) {
 		t.Errorf("invalid request reached provider: %s", path)
 		return nil, 500
 	})
-	h := api.New(map[string]explorer.Service{"mainnet": svc}, false, 100)
+	h := api.New(map[string]explorer.Service{"mainnet": svc}, 100)
 	for _, tc := range []struct {
 		path string
 		want int
@@ -61,7 +61,7 @@ func TestAPIValidation(t *testing.T) {
 }
 
 func TestAPIABIRequestLimit(t *testing.T) {
-	h := api.New(nil, false, 30)
+	h := api.New(nil, 30)
 	const body = `{"signature":"flag(bool)void","args":["wa0Rlw==","gA=="]}`
 	padded := body + strings.Repeat(" ", 16384-len(body))
 	d, _ := apiRequest(t, h, "POST", "abi/decode", padded, 200)
@@ -75,14 +75,14 @@ func TestAPIABIRequestLimit(t *testing.T) {
 }
 
 func TestAPIMetadata(t *testing.T) {
-	h := api.New(map[string]explorer.Service{"localnet": {}, "mainnet": {}}, true, 30)
+	h := api.New(map[string]explorer.Service{"testnet": {}, "mainnet": {}}, 30)
 	d, hdr := apiRequest(t, h, "GET", "health", "", 200)
 	if d["ok"] != true || hdr.Get("Cache-Control") != "no-store" {
 		t.Errorf("health %v %v", d, hdr)
 	}
 	d, _ = apiRequest(t, h, "GET", "networks", "", 200)
 	networks := ledger.List(d["networks"])
-	if len(networks) != 2 || networks[0] != "mainnet" || networks[1] != "localnet" || d["localNFD"] != true {
+	if len(networks) != 2 || networks[0] != "mainnet" || networks[1] != "testnet" {
 		t.Errorf("networks %v", d)
 	}
 	d, _ = apiRequest(t, h, "GET", "openapi.json", "", 200)
@@ -93,7 +93,7 @@ func TestAPIMetadata(t *testing.T) {
 
 func TestAPIRateLimit(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		h := api.New(nil, false, 1)
+		h := api.New(nil, 1)
 		check := func(peer, path string, want int) {
 			t.Helper()
 			req := httptest.NewRequest("GET", "/api/v1/"+path, nil)
@@ -122,7 +122,7 @@ func TestAPIDashboardFallback(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		f := newFeed(3, 1)
 		svc := dashboardService(func(_ context.Context, path string) (ledger.Record, int) { return f.read(path) })
-		h := api.New(map[string]explorer.Service{"mainnet": svc}, false, 30)
+		h := api.New(map[string]explorer.Service{"mainnet": svc}, 30)
 		_, hdr := apiRequest(t, h, "GET", "dashboard", "", 200)
 		if hdr.Get("X-Bussola-Stale") != "" {
 			t.Error("fresh data marked stale")

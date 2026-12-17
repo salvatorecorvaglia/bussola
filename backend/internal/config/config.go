@@ -39,11 +39,11 @@ func Load() (Config, error) {
 	}
 	enabled, set := os.LookupEnv("ENABLED_NETWORKS")
 	if !set {
-		enabled = "mainnet,testnet,localnet"
+		enabled = "mainnet,testnet"
 	}
 	for _, raw := range strings.Split(enabled, ",") {
 		n := strings.TrimSpace(raw)
-		if (n != "mainnet" && n != "testnet" && n != "localnet") || cfg.Networks[n] != nil {
+		if (n != "mainnet" && n != "testnet") || cfg.Networks[n] != nil {
 			return Config{}, fmt.Errorf("invalid or duplicate ENABLED_NETWORKS entry %q", n)
 		}
 		cfg.Networks[n] = make(map[string]Endpoint)
@@ -51,9 +51,6 @@ func Load() (Config, error) {
 			host := map[string]string{"ALGOD": "https://" + n + "-api.4160.nodely.dev", "INDEXER": "https://" + n + "-idx.4160.nodely.dev", "NFD": "https://api.nf.domains"}[kind]
 			if n == "testnet" && kind == "NFD" {
 				host = "https://api.testnet.nf.domains"
-			}
-			if n == "localnet" {
-				host = map[string]string{"ALGOD": "http://localhost:4001", "INDEXER": "http://localhost:8980"}[kind]
 			}
 			key := strings.ToUpper(n) + "_" + kind
 			host = env(key+"_URL", host)

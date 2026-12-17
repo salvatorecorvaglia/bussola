@@ -1,4 +1,4 @@
-# Bussola 1.0.0
+# Bussola
 
 Bussola is a self-hosted block explorer for Algorand MainNet and TestNet.
 Follow live chain activity, inspect transactions and atomic groups, or explore

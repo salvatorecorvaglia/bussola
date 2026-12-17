@@ -174,9 +174,22 @@ and block fixtures. Manual assistive-technology checks are still useful.
 - Keep user-facing text, comments, and documentation clear and concise.
 - Add tests for bug fixes and new behavior where practical.
 
-## Submitting a pull request
+## 📬 Submitting Pull Requests
 
-Describe what changed, why, how you tested it, and any related issue. Make sure
-the tests and relevant checks pass before requesting review, and respond to
-review feedback. Maintainers will review and may request changes before
-merging.
+1. **Create a topic branch**:
+   ```bash
+   git checkout -b feature/awesome-feature
+   ```
+2. **Commit your changes**:
+   Keep commits atomic and write clear, descriptive commit messages.
+3. **Push to your fork**:
+   ```bash
+   git push origin feature/awesome-feature
+   ```
+4. **Open a Pull Request**:
+   - Provide a clear title and description explaining the motivation and changes made.
+   - Link related issues (e.g. `Fixes #123`).
+
+---
+
+Happy coding! 

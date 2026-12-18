@@ -1,23 +1,25 @@
 import { useState } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { Link } from "react-router-dom";
 import type { Transaction } from "../../api/generated.ts";
-import { resourcePath } from "../../app/routes.tsx";
+import { resourcePath, useNetworkSearch } from "../../app/routes.tsx";
 import { Button, EmptyState } from "../../components/ui/Controls.tsx";
-import { amount } from "../../utils/format.ts";
-import { operation, resource } from "../../utils/operations.ts";
+
+import { describeTransaction } from "../../utils/operations.ts";
 import { LedgerReference } from "./Reference.tsx";
+
+const columns = ["Transaction", "Type", "Sender", "Details", "Round"] as const;
 export function TransactionTable({ rows = [] }: { rows?: Transaction[] }) {
 	const size = 25;
 	const [page, setPage] = useState(0);
 	const pages = Math.ceil(rows.length / size);
 	const current = Math.max(0, Math.min(page, pages - 1));
-	const { search } = useLocation();
+	const search = useNetworkSearch();
 	return (
 		<section>
 			<table aria-label="Transactions">
 				<thead>
 					<tr>
-						{["Transaction", "Type", "Sender", "Details", "Round"].map((h) => (
+						{columns.map((h) => (
 							<th scope="col" key={h}>
 								{h}
 							</th>
@@ -26,10 +28,12 @@ export function TransactionTable({ rows = [] }: { rows?: Transaction[] }) {
 				</thead>
 				<tbody>
 					{rows.slice(current * size, (current + 1) * size).map((t) => {
-						const payment = t["payment-transaction"],
-							asset = t["asset-transfer-transaction"],
-							receiver = payment?.receiver ?? asset?.receiver,
-							ref = resource(t);
+						const {
+							label,
+							reference: ref,
+							receiver,
+							value,
+						} = describeTransaction(t);
 						const r = t["confirmed-round"];
 						const link = r ? (
 							<Link to={resourcePath("block", r) + search}>{r}</Link>
@@ -38,34 +42,32 @@ export function TransactionTable({ rows = [] }: { rows?: Transaction[] }) {
 						);
 						return (
 							<tr key={t.id || r}>
-								<td>
+								<td data-label={columns[0]}>
 									<LedgerReference
 										id={t.id ?? ""}
 										to={resourcePath("tx", t.id ?? "")}
 									/>
 								</td>
-								<td>
+								<td data-label={columns[1]}>
 									<span className="operation" data-type={t["tx-type"]}>
-										{operation(t)}
+										{label}
 									</span>
 								</td>
-								<td>
+								<td data-label={columns[2]}>
 									<LedgerReference
 										id={t.sender}
 										to={resourcePath("address", t.sender)}
 									/>
 								</td>
-								<td>
-									{payment?.amount ? (
-										`${amount(payment.amount)} ALGO`
-									) : asset?.amount ? (
-										`${asset.amount} base units · Asset #${asset["asset-id"] ?? "—"}`
-									) : ref?.id && BigInt(ref.id) > 0n ? (
-										<Link to={resourcePath(ref.kind, ref.id) + search}>
-											{ref.label} #{ref.id}
-										</Link>
-									) : (
-										"—"
+								<td data-label={columns[3]}>
+									{value ?? (ref ? null : "—")}
+									{ref && (
+										<>
+											{value && " · "}
+											<Link to={resourcePath(ref.kind, ref.id) + search}>
+												{ref.label}
+											</Link>
+										</>
 									)}
 									{receiver && (
 										<>
@@ -78,7 +80,7 @@ export function TransactionTable({ rows = [] }: { rows?: Transaction[] }) {
 										</>
 									)}
 								</td>
-								<td>{link}</td>
+								<td data-label={columns[4]}>{link}</td>
 							</tr>
 						);
 					})}

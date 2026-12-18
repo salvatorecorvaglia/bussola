@@ -1,0 +1,54 @@
+[
+	{
+		"transactions": [
+			{
+				"sender": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAY5HFKQ",
+				"group": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+				"id": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+				"tx-type": "appl",
+				"confirmed-round": "7",
+				"application-transaction": {
+					"application-id": "42",
+					"application-args": ["AAAAAA=="]
+				}
+			},
+			{
+				"sender": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAY5HFKQ",
+				"group": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+				"id": "BAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+				"tx-type": "axfer",
+				"confirmed-round": "7",
+				"asset-transfer-transaction": {
+					"asset-id": "89",
+					"receiver": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAY5HFKQ",
+					"amount": "1"
+				}
+			}
+		],
+		"next-token": "a+b/="
+	},
+	{
+		"transactions": [
+			{
+				"sender": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAY5HFKQ",
+				"group": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+				"id": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+				"tx-type": "appl",
+				"confirmed-round": "7",
+				"created-application-index": "99",
+				"application-transaction": {
+					"application-id": "0"
+				}
+			},
+			{
+				"sender": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAY5HFKQ",
+				"group": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+				"id": "DAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+				"tx-type": "acfg",
+				"confirmed-round": "7",
+				"created-asset-index": "77",
+				"asset-config-transaction": {}
+			}
+		]
+	}
+]

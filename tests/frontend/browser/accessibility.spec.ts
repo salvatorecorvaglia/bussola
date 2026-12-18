@@ -1,14 +1,8 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 
-const address = "A".repeat(58);
-const tx = {
-	sender: address,
-	id: "B".repeat(52),
-	"tx-type": "pay",
-	"confirmed-round": "7",
-	"payment-transaction": { amount: "9007199254740993", receiver: address },
-};
+import { address, tx } from "../fixtures";
+
 test.beforeEach(async ({ page }) => {
 	await page.addInitScript(() => localStorage.setItem("live", "false"));
 	await page.route("**/api/v1/**", (r) => {
@@ -44,7 +38,7 @@ test.beforeEach(async ({ page }) => {
 		return r.fulfill({ json: data[path.slice(8)] });
 	});
 });
-for (const width of [320, 360, 1280]) {
+for (const width of [320, 360, 768, 1280]) {
 	test(`accessible explorer routes at ${width}px`, async ({ page }) => {
 		await page.setViewportSize({ width, height: 800 });
 		for (const path of [
@@ -94,6 +88,7 @@ test("history restores filters on back", async ({ page }) => {
 	await page.goto(`/address/${address}?network=mainnet`);
 	await page.getByLabel("Transaction type").selectOption("pay");
 	await page.getByRole("link", { name: "7", exact: true }).click();
+	await expect(page).toHaveURL(/block\/7\?network=mainnet$/);
 	await expect(page.getByText("1 top-level transactions")).toBeVisible();
 	await page.goBack();
 	await expect(page.getByLabel("Transaction type")).toHaveValue("pay");
@@ -114,13 +109,14 @@ test("deep transaction trees and long extension fields fit narrow screens", asyn
 	for (let i = 1; i <= 32; i++)
 		await page.getByText(`Depth ${i} ·`, { exact: false }).first().click();
 	const leaf = page.getByText("x".repeat(4096), { exact: true });
-	await leaf.evaluate((node) => {
-		let details = node.closest("details");
-		while (details) {
-			details.open = true;
-			details = details.parentElement?.closest("details") ?? null;
-		}
-	});
+	await expect(leaf).toHaveCount(0);
+	for (let level = 0; level < 17; level++) {
+		const label = page
+			.locator("dt")
+			.filter({ hasText: level === 0 ? /^extension$/ : /^layer$/ })
+			.nth(level === 0 ? 0 : level - 1);
+		await label.locator("..").locator("summary").first().click();
+	}
 	await expect(leaf).toBeVisible();
 	for (const width of [320, 360, 375, 390, 412, 430, 480]) {
 		await page.setViewportSize({ width, height: 800 });
@@ -158,3 +154,46 @@ test("record summaries remain accessible in light mode", async ({ page }) => {
 			.toEqual([]);
 	}
 });
+
+for (const width of [320, 360, 768, 1280]) {
+	test(
+		"dashboard theme round trip at " + width,
+		async ({ page, browserName }) => {
+			await page.clock.setFixedTime(new Date("2026-01-01T10:00:00Z"));
+			await page.setViewportSize({ width, height: 800 });
+			await page.emulateMedia({ reducedMotion: "reduce" });
+			await page.goto("/?network=mainnet");
+			await expect(page.locator(".tx-line")).toBeVisible();
+			await page.evaluate(() => document.fonts.ready.then(() => true));
+			const theme = page.getByLabel("Light theme");
+			const capture = async () => {
+				await page.mouse.move(0, 0);
+				await expect
+					.poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+					.toBeLessThanOrEqual(width);
+				return page.screenshot({
+					fullPage: true,
+					animations: "disabled",
+				});
+			};
+			const dark = await capture();
+			await theme.click();
+			await expect(theme).toHaveAttribute("aria-pressed", "true");
+			const light = await capture();
+			expect(light.equals(dark)).toBe(false);
+			if (browserName === "chromium") {
+				for (const [name, image] of [
+					["dark", dark],
+					["light", light],
+				] as const) {
+					expect(image).toMatchSnapshot(`dashboard-${width}-${name}.png`, {
+						maxDiffPixelRatio: 0.001,
+					});
+				}
+			}
+			await theme.click();
+			await expect(theme).toHaveAttribute("aria-pressed", "false");
+			await expect.poll(async () => (await capture()).equals(dark)).toBe(true);
+		},
+	);
+}

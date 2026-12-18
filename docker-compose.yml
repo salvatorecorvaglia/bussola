@@ -13,5 +13,6 @@ services:
       - path: .env
         required: false
     environment:
+      GOMEMLIMIT: ${GOMEMLIMIT:-350MiB}
       ENABLED_NETWORKS: ${ENABLED_NETWORKS-mainnet,testnet}
       PROVIDER_CONCURRENCY: ${PROVIDER_CONCURRENCY:-8}

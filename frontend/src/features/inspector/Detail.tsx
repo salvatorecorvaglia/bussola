@@ -15,7 +15,7 @@ import { LedgerReference } from "../../components/ledger/Reference.tsx";
 import { TransactionTable } from "../../components/ledger/TransactionTable.tsx";
 import { DataState } from "../../components/ui/DataState.tsx";
 import { amount, target, utcTime } from "../../utils/format.ts";
-import { operation } from "../../utils/operations.ts";
+import { describeTransaction } from "../../utils/operations.ts";
 import { Account } from "../account/Account.tsx";
 import { Search } from "../search/Search.tsx";
 import { Fields } from "./Fields.tsx";
@@ -56,6 +56,7 @@ function overview(
 	kind: Kind,
 	data: Partial<RecordData>,
 	rows: api.Transaction[],
+	total: number,
 ): [string, ReactNode][] {
 	const algo = (v?: string) =>
 		v == null ? (
@@ -74,7 +75,7 @@ function overview(
 	if (kind === "tx" && "transaction" in data && data.transaction) {
 		const t = data.transaction;
 		return [
-			["Operation", operation(t)],
+			["Operation", describeTransaction(t).label],
 			["Fee", algo(t.fee)],
 			[
 				"Confirmed round",
@@ -107,7 +108,7 @@ function overview(
 	if (kind === "block" || kind === "group") {
 		const result: [string, string][] = [
 			["Top-level transactions", String(rows.length)],
-			["Inner transactions", String(transactionCount(rows) - rows.length)],
+			["Inner transactions", String(total - rows.length)],
 		];
 		if (kind === "block" && "timestamp" in data && data.timestamp)
 			result.unshift(["Time (UTC)", utcTime(data.timestamp)]);
@@ -135,6 +136,7 @@ export function Detail({
 		((kind === "block" || kind === "group") && "transactions" in d
 			? d.transactions
 			: null) ?? [];
+	const total = transactionCount(transactions);
 	const Icon = icons[kind];
 	const obj =
 		kind === "tx" && "transaction" in d && d.transaction
@@ -164,7 +166,7 @@ export function Detail({
 			) : (
 				<>
 					<ul className="record-overview">
-						{overview(kind, d, transactions).map(([label, value]) => (
+						{overview(kind, d, transactions, total).map(([label, value]) => (
 							<li key={label}>
 								<span>{label}</span> <strong>{value}</strong>
 							</li>
@@ -205,10 +207,7 @@ export function Detail({
 							<h2 className="table-title">
 								{transactions.length} top-level transactions
 							</h2>
-							<small>
-								{transactionCount(transactions)} total including inner
-								transactions
-							</small>
+							<small>{total} total including inner transactions</small>
 							<TransactionTable rows={transactions} />
 						</>
 					)}

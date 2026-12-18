@@ -1,4 +1,4 @@
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import * as api from "../../api/generated.ts";
 import { useData } from "../../api/useData.ts";
 import { resourcePath } from "../../app/routes.tsx";
@@ -7,20 +7,14 @@ import { Badge, Button, EmptyState } from "../../components/ui/Controls.tsx";
 import { DataState } from "../../components/ui/DataState.tsx";
 import { amount } from "../../utils/format.ts";
 import { operations } from "../../utils/operations.ts";
+import { type Tab, tabs, useAccountNavigation } from "./navigation.ts";
+import { Pagination } from "./Pagination.tsx";
 
 const collections = {
 	assets: api.holdings,
 	"created-assets": api.createdAssets,
 	"created-applications": api.createdApps,
 };
-const tabs = [
-	"transactions",
-	"assets",
-	"created-assets",
-	"created-applications",
-] as const;
-type Tab = (typeof tabs)[number];
-
 type Page =
 	api.TransactionPage | api.HoldingPage | api.AssetPage | api.ApplicationPage;
 function Collection({
@@ -107,63 +101,20 @@ function History({
 				)}
 			</>
 		);
-	const repeated = !!d["next-token"] && cursors.includes(d["next-token"]);
 	return (
 		<>
 			<Collection d={d} id={id} tab={tab} network={network} />
-			<nav aria-label="Account pages">
-				<span role="status">Page {cursors.length + 1}</span>
-				<Button
-					type="button"
-					disabled={state === "refreshing" || !cursors.length}
-					onClick={() => onPage(cursors.slice(0, -1))}
-				>
-					Previous
-				</Button>
-				<Button
-					type="button"
-					disabled={state === "refreshing" || !d["next-token"] || repeated}
-					onClick={() => {
-						const next = d["next-token"];
-						if (next && !repeated) onPage([...cursors, next]);
-					}}
-				>
-					Next
-				</Button>
-			</nav>
-			{repeated && (
-				<p role="alert">
-					Repeated page token.{" "}
-					<Button type="button" onClick={() => onPage([])}>
-						Restart history
-					</Button>
-				</p>
-			)}
+			<Pagination
+				next={d["next-token"]}
+				cursors={cursors}
+				onPage={onPage}
+				refreshing={state === "refreshing"}
+			/>
 		</>
 	);
 }
 export function Account({ id, network }: { id: string; network: api.Network }) {
-	const location = useLocation(),
-		navigate = useNavigate();
-	const view = location.state?.account;
-	const query = new URLSearchParams(location.search);
-	const tab =
-		tabs.find((value) => value === query.get("tab")) ?? "transactions";
-	const type =
-		api.filterValues.find((value) => value === query.get("type")) ?? "";
-	const pages: string[] =
-		view?.tab === tab && view?.type === type && Array.isArray(view?.pages)
-			? view.pages
-			: [];
-	function change(tab: Tab, type: string = "", pages: string[] = []) {
-		query.set("tab", tab);
-		if (type) query.set("type", type);
-		else query.delete("type");
-		navigate(`${location.pathname}?${query}`, {
-			replace: true,
-			state: { account: { tab, type, pages } },
-		});
-	}
+	const { tab, type, pages, change } = useAccountNavigation();
 	return (
 		<>
 			<nav aria-label="Account history">

@@ -31,10 +31,11 @@ func (service Service) dashboard(ctx context.Context) (*Dashboard, error) {
 	if err != nil {
 		return nil, err
 	}
-	round, ok := ledger.CheckedUint(status["last-round"])
+	node, ok := ledger.ParseNodeStatus(status)
 	if !ok {
 		return nil, InvalidData
 	}
+	round := node.Round
 	var supply ledger.Record
 	var supplyErr error
 	var pending sync.WaitGroup
@@ -44,7 +45,7 @@ func (service Service) dashboard(ctx context.Context) (*Dashboard, error) {
 	headers, headersErr := service.get(ctx, indexer, path, liveTTL)
 	pending.Wait()
 
-	out := &Dashboard{Round: ledger.Text(status["last-round"])}
+	out := &Dashboard{Round: node.RoundText}
 	if _, ok := ledger.CheckedUint(supply["online-money"]); supplyErr != nil || !ok {
 		out.warn("Online stake unavailable")
 		out.Degraded = true
@@ -68,6 +69,10 @@ func (service Service) dashboard(ctx context.Context) (*Dashboard, error) {
 	out.Indexed = ledger.Text(last.Fields["round"])
 	if last.Round != round {
 		out.warn("Indexer catching up")
+	}
+	if last.Round == round && uint64(len(headersView)) != window.Max-window.Min+1 {
+		out.Degraded = true
+		out.warn("Incomplete header window")
 	}
 	out.Metrics = service.metrics.calculate(headersView)
 	service.collect(ctx, out, headersView)
@@ -125,6 +130,9 @@ func (service Service) activityBlock(ctx context.Context, round string) blockRes
 		}
 		all := ledger.List(block["transactions"])
 		rows = all[max(0, len(all)-feedSize):]
+		if len(all) > feedSize {
+			rows = append([]any(nil), rows...)
+		}
 		for _, item := range rows {
 			service.signatures.Explain(ledger.Object(item))
 		}
@@ -143,6 +151,9 @@ func (service Service) activityBlock(ctx context.Context, round string) blockRes
 // Read in bounded batches and consume in ledger order, stopping at the first gap.
 func (service Service) recent(ctx context.Context, out *Dashboard, rounds []string) []any {
 	var tx []any
+	if len(rounds) > 0 {
+		tx = make([]any, 0, feedSize)
+	}
 	for len(rounds) > 0 && ctx.Err() == nil {
 		batch := rounds[:min(3, len(rounds))]
 		rounds = rounds[len(batch):]

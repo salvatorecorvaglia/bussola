@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { activity, degraded } from "../fixtures";
 
 test.beforeEach(async ({ page }) => {
 	await page.route("**/api/v1/networks*", (r) =>
@@ -414,4 +415,80 @@ test("dashboard loading respects reduced motion and retains data during refresh"
 	await expect(page.locator(".loading")).toHaveCount(0);
 	release[1]();
 	await expect(page.locator(".metrics a")).toHaveText("2");
+});
+
+for (const mode of ["http", "live", "polling"]) {
+	test("resource links via " + mode, async ({ page }) => {
+		if (mode === "http")
+			await page.addInitScript(() => localStorage.setItem("live", "false"));
+		if (mode === "polling")
+			await page.addInitScript(() =>
+				Reflect.deleteProperty(window, "EventSource"),
+			);
+		await page.route("**/dashboard?*", (r) =>
+			mode === "live" ? r.abort() : r.fulfill({ json: degraded }),
+		);
+		await page.route("**/dashboard/stream?*", (r) =>
+			r.fulfill({
+				contentType: "text/event-stream",
+				body:
+					"data: " +
+					JSON.stringify({
+						...degraded,
+						transactions: activity.map((t) => ({
+							...t,
+							"application-transaction": t["application-transaction"]
+								? {
+										"application-id":
+											t["application-transaction"]["application-id"],
+									}
+								: undefined,
+							"asset-transfer-transaction": t["asset-transfer-transaction"]
+								? { "asset-id": "89" }
+								: undefined,
+						})),
+					}) +
+					"\n\n",
+			}),
+		);
+		await page.goto("/?network=mainnet&tab=assets");
+		for (const path of ["app/42", "asset/89", "app/99", "asset/77"])
+			await expect(
+				page.locator('#transactions a[href="/' + path + '?network=mainnet"]'),
+			).toBeVisible();
+		// The one-frame SSE fixture closes immediately. Failed fallback polling
+		// must retain the streamed links while marking the snapshot stale.
+		await expect(
+			page.getByText(mode === "live" ? "Stale" : "Partial data", {
+				exact: true,
+			}),
+		).toBeVisible();
+		await expect(page.locator('#transactions a[href*="tab="]')).toHaveCount(0);
+	});
+}
+test("Escape stays within search and edited signatures discard pending results", async ({
+	page,
+}) => {
+	const t = activity[0];
+	await page.route("**/transactions/**", (r) =>
+		r.fulfill({ json: { transaction: t } }),
+	);
+	await page.goto("/tx/" + t.id + "?network=mainnet");
+	const search = page.getByLabel("Search Algorand");
+	await search.fill("123");
+	const input = page.getByLabel("ARC-4 signature");
+	await input.fill("old()void");
+	await input.press("Escape");
+	await expect(search).toHaveValue("123");
+	const request = page.waitForRequest("**/abi/decode");
+	await page.route("**/abi/decode", async (r) => {
+		await input.fill("new()void");
+		await r.fulfill({ json: { signature: "old()void", values: [] } });
+	});
+	await page.getByText("Decode", { exact: true }).click();
+	await request;
+	await expect(input).toHaveValue("new()void");
+	await expect(page.locator("output")).toBeEmpty();
+	await search.press("Escape");
+	await expect(search).toHaveValue("");
 });

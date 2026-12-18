@@ -20,18 +20,30 @@ export function Abi({ args }: { args: string[] }) {
 						api.decodeABI({ body: { signature: String(signature), args } }),
 						ctrl.signal,
 					);
-					if (!ctrl.signal.aborted) set(JSON.stringify(result));
+					if (!ctrl.signal.aborted)
+						set(
+							[
+								result.signature,
+								...(result.values ?? []).map(
+									(v, i) => `Argument ${i + 1} = ${v}`,
+								),
+							].join(" · "),
+						);
 				} catch (e) {
 					if (ctrl.signal.aborted) return;
 					set(
 						e instanceof ApiFailure && e.status === 400
 							? "Unsupported signature or argument mismatch"
-							: "Unavailable",
+							: "Decoder unavailable. Try again.",
 					);
 				}
 			}}
 		>
 			<input
+				onChange={() => {
+					pending.current?.abort();
+					set("");
+				}}
 				name="signature"
 				aria-label="ARC-4 signature"
 				placeholder="method(uint64)void"

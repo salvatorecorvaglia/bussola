@@ -86,10 +86,16 @@ Run the test suite and API client check from the project root:
 - `go vet`
 - Go tests with `-race` and coverage written to `.cache/tests.out`
 
-
-All test sources live in `tests/`. Use `./tests/run.sh` from the repository root.
+Package tests live beside their Go sources under `backend/`. The integration
+fixtures, runtime contract and load benchmarks live in `tests/`. Use
+`./tests/run.sh` from the repository root to exercise both sets.
 It discovers `tests/*_test.go` and creates a temporary Go overlay so tests can
-access the backend package. Plain `go test ./...` in `backend/` skips these tests.
+access the backend package. Plain `go test ./...` in `backend/` skips the overlay tests.
+The last line of the default runner reports combined statement coverage across
+packages. The individual package percentages only cover that test binary.
+Use `(cd backend && go test ./internal/gateway -fuzz=FuzzDecode -fuzztime=15s)`
+to compare pooled decoding against a fresh standard JSON decoder.
+
 Frontend unit, browser and contract suites live in `tests/frontend/` and use
 the dependencies installed in `frontend/`.
 
@@ -110,6 +116,25 @@ pnpm exec biome check .
 cd frontend
 pnpm check:api
 pnpm build
+```
+
+## Visual references
+
+Chromium compares the dashboard against macOS and Linux reference images
+for both themes at 320, 360, 768 and 1280 pixels. Tests fix the clock, wait
+for the bundled fonts and allow at most 0.1% differing pixels. All three
+engines also check theme restoration, accessibility and overflow.
+
+After an intentional visual change, review the Playwright diff. Regenerate
+the affected references on macOS and Linux with the locked Playwright version.
+Run these commands from `frontend/` and inspect the resulting PNGs under
+`tests/frontend/browser/accessibility.spec.ts-snapshots/` before including them
+in a change.
+
+```sh
+pnpm build
+pnpm test:browser --browser chromium -g 'theme round trip' --update-snapshots
+pnpm test:browser --browser chromium -g 'theme round trip'
 ```
 
 ## Release checks
@@ -153,9 +178,19 @@ p50, p95 and p99 request latency, heap and goroutine counts over 60 five-second
 cycles (24 with `BUSSOLA_LOAD=1`)
 of eight concurrent readers rotating through 4,096 block identifiers. Compare
 post-GC samples after warm-up. The test uses an in-memory provider.
-The dashboard benchmark adds a 1 ms delay per block. The initial local
-measurement was 6.42 ms per refresh, with a 91.5% project coverage baseline
-and a production JavaScript bundle of 87.43 kB gzipped.
+Use `BenchmarkDashboardRounds` to separate cold, warm and advancing rounds.
+`BenchmarkConcurrentBlocks` exercises distinct 1,500-transaction blocks
+through the HTTP handler. The base case repeats a self-transfer address.
+`BenchmarkConcurrentBlocksDistinct` uses unique sender and receiver addresses
+to exercise checksum validation on every payment.
+Compare successful blocks per second alongside
+allocations so overload responses cannot inflate throughput.
+
+```sh
+GOMEMLIMIT=350MiB ./tests/run.sh -run '^$' -bench 'ConcurrentBlocks|DashboardRounds' -cpu=2 -count=3 -benchmem -o ../.cache/profile.test -cpuprofile=../.cache/cpu -memprofile=../.cache/mem
+(cd backend && go tool pprof -top -alloc_space ../.cache/profile.test ../.cache/mem)
+grype docker:bussola:local-audit --fail-on high
+```
 
 ## Frontend organization
 

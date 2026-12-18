@@ -28,14 +28,7 @@ func newFrame(data *explorer.Dashboard, err error) *snapshotFrame {
 			if rows := data.Transactions; rows != nil {
 				items := make([]any, len(rows))
 				for i, raw := range rows {
-					tx := ledger.Object(raw)
-					item := ledger.Record{}
-					for _, key := range []string{"id", "sender", "tx-type", "operation", "created-asset-index", "created-application-index", "confirmed-round"} {
-						if value, ok := tx[key]; ok {
-							item[key] = value
-						}
-					}
-					items[i] = item
+					items[i] = ledger.ViewTransaction(ledger.Object(raw)).Summary()
 				}
 				summary.Transactions = items
 			}

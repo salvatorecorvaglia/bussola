@@ -6,16 +6,14 @@ import (
 	"bussola/internal/ledger"
 	"context"
 	"encoding/base64"
-	"net/url"
 	"regexp"
-	"sort"
 	"strconv"
 	"sync/atomic"
 	"time"
 )
 
 type Source interface {
-	Get(context.Context, string, string, string, int) (ledger.Record, int)
+	Get(context.Context, string, string, string, time.Duration) (ledger.Record, int)
 }
 type provider string
 
@@ -32,6 +30,7 @@ const (
 
 type Service struct {
 	metrics       *metricCache
+	groups        *cache.Store
 	activity      *cache.Store
 	metadataRetry *atomic.Int64
 	metadataSlots chan struct{}
@@ -43,14 +42,14 @@ type Service struct {
 
 func New(source Source, network string, signatures decoder.Signatures) Service {
 	return Service{
-		source: source, network: network, signatures: signatures,
+		groups: cache.WithBudget(4 << 20), source: source, network: network, signatures: signatures,
 		metrics: new(metricCache), snapshot: &snapshot{}, activity: cache.WithBudget(2 << 20),
 		metadataRetry: new(atomic.Int64), metadataSlots: make(chan struct{}, 3),
 	}
 }
 
 func (service Service) get(ctx context.Context, kind provider, path string, ttl time.Duration) (ledger.Record, error) {
-	record, status := service.source.Get(ctx, service.network, string(kind), path, int(ttl/time.Second))
+	record, status := service.source.Get(ctx, service.network, string(kind), path, ttl)
 	return record, providerError(status)
 }
 
@@ -94,32 +93,7 @@ func (service Service) Lookup(ctx context.Context, q Lookup) (ledger.Record, err
 			return nil, InvalidRequest
 		}
 		g := base64.StdEncoding.EncodeToString(b)
-		v, err := service.transactions(ctx, "/v2/transactions?group-id="+url.QueryEscape(g), blockTTL)
-		if err != nil {
-			return nil, err
-		}
-		ts := ledger.List(v["transactions"])
-		if len(ts) == 0 {
-			return nil, NotFound
-		}
-		delete(v, "orderUnknown")
-		for _, t := range ts {
-			if _, ok := ledger.CheckedUint(ledger.Object(t)["intra-round-offset"]); !ok {
-				v["orderUnknown"] = true
-			}
-			if ledger.Object(t)["group"] != g {
-				return nil, InvalidData
-			}
-		}
-		if v["orderUnknown"] == true {
-			return v, err
-		}
-		sort.SliceStable(ts, func(i, j int) bool {
-			a, _ := ledger.CheckedUint(ledger.Object(ts[i])["intra-round-offset"])
-			b, _ := ledger.CheckedUint(ledger.Object(ts[j])["intra-round-offset"])
-			return a < b
-		})
-		return v, err
+		return service.group(ctx, g)
 	case "transactions":
 		if !ledger.Identifier(id, false) {
 			return nil, InvalidRequest

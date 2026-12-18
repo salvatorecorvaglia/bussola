@@ -1,9 +1,10 @@
 import { Check, CircleAlert, Copy } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { Link } from "react-router-dom";
+import { useNetworkSearch } from "../../app/routes.tsx";
 import { Button } from "../../components/ui/Controls.tsx";
 export function LedgerReference({ id, to }: { id: string; to?: string }) {
-	const { search } = useLocation();
+	const search = useNetworkSearch();
 	const [msg, set] = useState("");
 	useEffect(() => {
 		if (msg === "") return;

@@ -1,11 +1,9 @@
 import { Search as SearchIcon } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import { type Network, resolve } from "../../api/generated.ts";
-import { execute } from "../../api/transport.ts";
+import { Link } from "react-router-dom";
+import type { Network } from "../../api/generated.ts";
 import { resourcePath } from "../../app/routes.tsx";
 import { Button } from "../../components/ui/Controls.tsx";
-import { target } from "../../utils/format.ts";
+import { useSearch } from "./useSearch.ts";
 export function Search({
 	network,
 	home = false,
@@ -13,65 +11,17 @@ export function Search({
 	network: Network;
 	home?: boolean;
 }) {
-	const pending = useRef<AbortController | null>(null);
-	const [resolving, setResolving] = useState(false);
-	const first = useRef<HTMLAnchorElement>(null);
-	const input = useRef<HTMLInputElement>(null),
-		[query, setQuery] = useState(""),
-		[error, setError] = useState(""),
-		go = useNavigate();
-	useEffect(() => {
-		function key(e: KeyboardEvent) {
-			if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
-				e.preventDefault();
-				input.current?.focus();
-			}
-			if (e.key === "Escape") {
-				pending.current?.abort();
-				setResolving(false);
-				setQuery("");
-				setError("");
-				input.current?.blur();
-			}
-		}
-		document.addEventListener("keydown", key);
-		return () => {
-			pending.current?.abort();
-			document.removeEventListener("keydown", key);
-		};
-	}, []);
-	const id = query.trim(),
-		kind = target(id);
+	const { id, kind, query, first, input, error, resolving, change, submit } =
+		useSearch(network);
 	return (
 		<form
-			onSubmit={async (e) => {
-				e.preventDefault();
-				if (!kind)
-					return setError(
-						"Enter an Algorand address, transaction ID, number or .algo name",
-					);
-				if (kind === "number") return first.current?.focus();
-				if (kind === "nfd") {
-					pending.current?.abort();
-					const ctrl = new AbortController();
-					pending.current = ctrl;
-					setResolving(true);
-					setError("");
-					try {
-						const a = await execute(
-							resolve({ name: id.toLowerCase(), network }),
-							ctrl.signal,
-						);
-						if (!ctrl.signal.aborted)
-							go(resourcePath("address", a.address, network));
-					} catch {
-						if (!ctrl.signal.aborted)
-							setError("Name could not be resolved on this network");
-					} finally {
-						if (!ctrl.signal.aborted) setResolving(false);
-					}
-				} else go(resourcePath(kind, id.toUpperCase(), network));
+			onKeyDown={(e) => {
+				if (e.key === "Escape") {
+					change("");
+					input.current?.blur();
+				}
 			}}
+			onSubmit={submit}
 		>
 			<div className="search">
 				<SearchIcon size={21} />
@@ -79,17 +29,11 @@ export function Search({
 					ref={input}
 					aria-label="Search Algorand"
 					aria-keyshortcuts="Control+k Meta+k"
-					placeholder={
-						home
-							? "Search address, transaction ID, block, asset, app or .algo"
-							: "Search Algorand"
-					}
+					aria-description="Search by address, transaction ID, block, asset, application or .algo name"
+					placeholder={home ? "Address, ID or .algo name" : "Search Algorand"}
 					value={query}
 					onChange={(e) => {
-						pending.current?.abort();
-						setResolving(false);
-						setQuery(e.target.value);
-						setError("");
+						change(e.target.value);
 					}}
 				/>
 				{home ? (

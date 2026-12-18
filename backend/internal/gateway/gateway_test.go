@@ -1,4 +1,4 @@
-package main
+package gateway_test
 
 import (
 	"bussola/internal/config"
@@ -13,6 +13,10 @@ import (
 	"testing/synctest"
 	"time"
 )
+
+type providerFunc func(*http.Request) (*http.Response, error)
+
+func (f providerFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
 func testGateway(fallback bool, transport providerFunc) *gateway.Gateway {
 	ep := config.Endpoint{URL: "https://primary.invalid", Token: "first"}
@@ -69,7 +73,7 @@ func TestGatewayFailover(t *testing.T) {
 				}
 				return res, nil
 			})
-			data, status := g.Get(t.Context(), "mainnet", "INDEXER", blockPath, 60)
+			data, status := g.Get(t.Context(), "mainnet", "INDEXER", blockPath, time.Minute)
 			want := []string{"primary.invalid"}
 			if tc.retry {
 				want = append(want, "backup.invalid")
@@ -88,7 +92,7 @@ func TestGatewayCacheIsolation(t *testing.T) {
 		return providerResponse(200, blockBody), nil
 	})
 	for i, network := range []string{"mainnet", "testnet", "mainnet", "testnet"} {
-		data, status := g.Get(t.Context(), network, "INDEXER", blockPath, 60)
+		data, status := g.Get(t.Context(), network, "INDEXER", blockPath, time.Minute)
 		extra := ledger.Object(data["extra"])
 		if status != 200 || extra["name"] != "original" || calls != min(i+1, 2) {
 			t.Fatalf("%s status=%d calls=%d data=%v", network, status, calls, data)
@@ -271,7 +275,7 @@ func TestCancelDuringFailover(t *testing.T) {
 			return nil, r.Context().Err()
 		})
 		done := make(chan int, 1)
-		go func() { _, status := g.Get(ctx, "mainnet", "INDEXER", blockPath, 60); done <- status }()
+		go func() { _, status := g.Get(ctx, "mainnet", "INDEXER", blockPath, time.Minute); done <- status }()
 		<-started
 		cancel()
 		if status := <-done; status != 504 {

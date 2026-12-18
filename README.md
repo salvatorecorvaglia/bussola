@@ -61,7 +61,51 @@ See [.env.example](.env.example) for defaults and additional settings.
 For an authenticated provider, pair its URL with the corresponding token,
 such as `MAINNET_ALGOD_TOKEN`. To add a backup, set
 `MAINNET_ALGOD_FALLBACK_URL` and, if needed, `MAINNET_ALGOD_FALLBACK_TOKEN`.
-Keep tokens out of version control.
+**Before upgrading**, set the matching explicit URL for every token, even
+when using a default provider. Startup rejects token-only settings. Remote
+credentials require HTTPS. Keep tokens out of version control.
+
+Give each Algod and Indexer backup its own credentials. Bussola reserves
+time for the backup when a primary times out, returns invalid data, fails
+or rate limits requests. A missing record, bad request or authentication
+error ends the lookup. Neither endpoint shares tokens with the other.
+
+The runtime image contains the static server and CA bundle. It has no shell
+or package manager. Use `docker compose exec bussola /bussola healthcheck`
+to probe the default listener from inside the container.
+
+### Operating limits
+
+Compose defaults to a 512 MiB container and a 350 MiB Go memory target.
+Adjust `MEMORY_LIMIT` and `GOMEMLIMIT` together, leaving room for runtime
+overhead and bursts. The Go target is soft. Four resource lookups or
+dashboard refreshes can run concurrently across networks. If a slot stays
+unavailable for 200 ms, HTTP clients receive 503 with `Retry-After`.
+`PROVIDER_CONCURRENCY` separately limits work at each provider URL.
+
+By default, rate and stream limits use the direct peer. Set
+`TRUSTED_PROXIES` to comma-separated CIDRs only for reverse proxies that
+overwrite `X-Real-IP` with the verified client address. Restrict direct
+access to the service when running behind a proxy.
+
+### Optional ABI signatures
+
+Create `abi.json` with network names, decimal application IDs and supported
+ARC-4 signatures, for example `{"mainnet":{"42":["read(uint64)void"]}}`.
+Add the following to `compose.override.yaml` alongside the Compose file,
+or merge it into your existing override. Ensure UID 65532 can read the file.
+
+```yaml
+services:
+  bussola:
+    environment:
+      ABI_FILE: /etc/bussola/abi.json
+    volumes:
+      - ./abi.json:/etc/bussola/abi.json:ro
+```
+
+Restart the service after changes. Invalid networks, application keys,
+empty method lists and unsupported signatures prevent startup.
 
 ## Check a running instance
 

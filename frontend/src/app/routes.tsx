@@ -1,6 +1,10 @@
-import { matchPath } from "react-router-dom";
+import { matchPath, useLocation } from "react-router-dom";
 import * as api from "../api/generated.ts";
 import { networkQuery } from "../api/transport.ts";
+export function useNetworkSearch() {
+	const network = new URLSearchParams(useLocation().search).get("network");
+	return network ? `?network=${encodeURIComponent(network)}` : "";
+}
 export const resources = {
 	address: (address: string, network: api.Network) =>
 		api.account({ address, network }),

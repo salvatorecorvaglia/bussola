@@ -35,18 +35,19 @@ func (n Signatures) Explain(t ledger.Record) {
 		return
 	}
 	delete(t, "abi")
-	label := operations[ledger.Text(t["tx-type"])]
-	if t["tx-type"] == "appl" && t["created-application-index"] != nil {
-		label = "Application creation"
-	}
-	if t["tx-type"] == "acfg" {
-		a := ledger.Object(t["asset-config-transaction"])
-		if id, _ := ledger.CheckedUint(a["asset-id"]); id == 0 && (a != nil || t["created-asset-index"] != nil) {
+	tx := ledger.ViewTransaction(t)
+	label := operations[tx.Kind]
+	switch tx.Kind {
+	case "appl":
+		if tx.Resource().Creation {
+			label = "Application creation"
+		}
+	case "acfg":
+		if tx.Resource().Creation {
 			label = "Asset creation"
 		}
-	}
-	if t["tx-type"] == "axfer" {
-		a := ledger.Object(t["asset-transfer-transaction"])
+	case "axfer":
+		a := tx.Transfer
 		label = "Asset transfer"
 		if a["sender"] != nil {
 			label = "Asset clawback"
@@ -55,18 +56,15 @@ func (n Signatures) Explain(t ledger.Record) {
 			}
 		} else if a["close-to"] != nil {
 			label = "Asset close-out"
-		} else if amount, ok := ledger.CheckedUint(a["amount"]); ok && amount == 0 && t["sender"] != nil && a["receiver"] == t["sender"] {
+		} else if amount, ok := ledger.CheckedUint(a["amount"]); ok && amount == 0 && tx.Sender != "" && a["receiver"] == tx.Sender {
 			label = "Asset opt-in"
 		}
 	}
-	if ledger.Object(t["payment-transaction"])["close-remainder-to"] != nil {
+	if tx.Payment["close-remainder-to"] != nil {
 		label += " and close account"
 	}
 
-	if a := ledger.Object(t["application-transaction"]); t["tx-type"] == "appl" && a != nil {
-		if id, _ := ledger.CheckedUint(a["application-id"]); id == 0 {
-			label = "Application creation"
-		}
+	if a := tx.Call; tx.Kind == "appl" && a != nil {
 		if signatures := n[ledger.Text(a["application-id"])]; len(signatures) > 0 {
 			raw := ledger.List(a["application-args"])
 			args := make([]string, len(raw))
@@ -98,9 +96,37 @@ type ABIResult struct {
 
 var ErrArgumentMismatch = errors.New("unsupported ARC-4 signature or argument mismatch")
 
+// parseSignature is shared by startup validation and interactive decoding.
+// ARC-4 reserves one of the sixteen application arguments for the selector.
+func parseSignature(sig string) ([]string, bool) {
+	name, tail, ok := strings.Cut(sig, "(")
+	params, result, end := strings.Cut(tail, ")")
+	if !ok || !end || !methodName.MatchString(name) || !validReturn(result) {
+		return nil, false
+	}
+	if params == "" {
+		return nil, true
+	}
+	types := strings.SplitN(params, ",", 16)
+	if len(types) > 15 {
+		return nil, false
+	}
+	for _, kind := range types {
+		if kind == "void" || (!validReturn(kind) && kind != "account" && kind != "asset" && kind != "application") {
+			return nil, false
+		}
+	}
+	return types, true
+}
+
+func ValidSignature(sig string) bool {
+	_, ok := parseSignature(sig)
+	return ok
+}
+
 func Decode(sig string, args []string) (*ABIResult, error) {
-	i, j := strings.Index(sig, "("), strings.LastIndex(sig, ")")
-	if i < 1 || j < i || j == len(sig)-1 || len(args) == 0 || len(args) > 16 || !methodName.MatchString(sig[:i]) || !validReturn(sig[j+1:]) {
+	types, ok := parseSignature(sig)
+	if !ok || len(types)+1 != len(args) {
 		return nil, ErrArgumentMismatch
 	}
 	hash := sha512.Sum512_256([]byte(sig))
@@ -108,13 +134,7 @@ func Decode(sig string, args []string) (*ABIResult, error) {
 	if e != nil || !bytes.Equal(hash[:4], selector) {
 		return nil, ErrArgumentMismatch
 	}
-	var types, values []string
-	if j > i+1 {
-		types = strings.Split(sig[i+1:j], ",")
-	}
-	if len(types) != len(args)-1 {
-		return nil, ErrArgumentMismatch
-	}
+	var values []string
 	for k, t := range types {
 		b, e := base64.StdEncoding.DecodeString(args[k+1])
 		if e != nil {

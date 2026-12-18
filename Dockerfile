@@ -1,4 +1,4 @@
-FROM node:25-alpine@sha256:bdf2cca6fe3dabd014ea60163eca3f0f7015fbd5c7ee1b0e9ccb4ced6eb02ef4 AS ui
+FROM node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f AS ui
 WORKDIR /ui
 RUN npm install -g pnpm@12.23.0
 COPY frontend/package.json frontend/pnpm-lock.yaml frontend/pnpm-workspace.yaml ./
@@ -7,14 +7,15 @@ COPY frontend/ .
 COPY resources/bussola.svg /resources/bussola.svg
 COPY backend/internal/api/openapi.json /backend/internal/api/openapi.json
 RUN pnpm check:api && pnpm build
-FROM golang:1.27.4-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS build
+FROM golang:1.26.12-alpine@sha256:4d2cf55d41880773be5cf6ad35fbdd53d3555d44e476a7892594482eac973bbe AS build
 WORKDIR /go/src/bussola
 COPY backend/ .
 COPY --from=ui /ui/dist/ web/
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /bussola .
-FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+FROM scratch
+COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY --from=build /bussola /bussola
 USER 65532:65532
 EXPOSE 8080
-HEALTHCHECK CMD wget -qO- http://127.0.0.1:8080/api/v1/health || exit 1
+HEALTHCHECK CMD ["/bussola", "healthcheck"]
 ENTRYPOINT ["/bussola"]

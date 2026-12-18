@@ -26,21 +26,7 @@ nav[aria-label="Transaction pages"] {
 		display: inline-block;
 		width: 6rem;
 		color: var(--muted);
-	}
-	td:first-child::before {
-		content: "Transaction";
-	}
-	td:nth-child(2)::before {
-		content: "Type";
-	}
-	td:nth-child(3)::before {
-		content: "Sender";
-	}
-	td:nth-child(4)::before {
-		content: "Details";
-	}
-	td:last-child::before {
-		content: "Round";
+		content: attr(data-label);
 	}
 	tr {
 		padding-block: var(--gap);

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type * as api from "../../api/generated.ts";
-import { operation } from "../../utils/operations.ts";
+import { describeTransaction } from "../../utils/operations.ts";
 import { Abi } from "./Abi.tsx";
 import { Fields } from "./Fields.tsx";
 export function TransactionTree({
@@ -12,21 +12,13 @@ export function TransactionTree({
 }) {
 	const [open, expand] = useState(!depth);
 	const args = t["application-transaction"]?.["application-args"];
-	const a = t["asset-transfer-transaction"];
+	const { label, important, transferAmount } = describeTransaction(t);
 	return (
 		<details open={open} onToggle={(e) => expand(e.currentTarget.open)}>
 			<summary>
 				Depth {depth} ·{" "}
-				<span
-					className={
-						/rekey|close|clawback/i.test(t.operation ?? "")
-							? "important"
-							: undefined
-					}
-				>
-					{operation(t)}
-				</span>{" "}
-				{a?.amount && `· ${a.amount} base units`}
+				<span className={important ? "important" : undefined}>{label}</span>{" "}
+				{transferAmount && `· ${transferAmount}`}
 			</summary>
 			{open && (
 				<>

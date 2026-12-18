@@ -1088,7 +1088,7 @@
                 "compact"
               ]
             },
-            "description": "Omit transaction extensions and nested data. Keep id, sender, tx-type, operation and confirmed-round. Omit this parameter for full transactions."
+            "description": "Keep id, sender, tx-type, operation, confirmed-round, created-application-index and created-asset-index when present. Preserve only application-id in application-transaction and asset-id in asset-config-transaction and asset-transfer-transaction. Omit other transaction fields, arguments and inner transactions. Omit this parameter for full transactions."
           }
         ],
         "responses": {

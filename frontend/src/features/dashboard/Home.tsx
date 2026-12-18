@@ -40,7 +40,11 @@ export function Home({ network }: { network: api.Network }) {
 					<div
 						className="controls"
 						data-healthy={
-							!!updated && !error && !dashboard.degraded && state !== "stale"
+							!!updated &&
+							!error &&
+							!dashboard.warning &&
+							!dashboard.degraded &&
+							state !== "stale"
 						}
 					>
 						<Button
@@ -66,6 +70,14 @@ export function Home({ network }: { network: api.Network }) {
 					</div>
 				</div>
 				<div className="freshness">
+					{updated && (
+						<small>
+							{dashboard.asOf ? "Snapshot" : "Received"}{" "}
+							<time dateTime={dashboard.asOf ?? updated.toISOString()}>
+								{(dashboard.asOf ?? updated.toISOString()).slice(11, 19)} UTC
+							</time>
+						</small>
+					)}
 					{(error ||
 						dashboard.warning ||
 						(dashboard.warnings?.length ?? 0) > 0) && (

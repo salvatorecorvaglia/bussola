@@ -51,6 +51,16 @@ jobs:
           pnpm test:coverage
           pnpm build
           pnpm audit
+      - name: Browser regression tests
+        working-directory: frontend
+        run: |
+          if [ "${{ inputs.release }}" = true ]; then
+            pnpm exec playwright install --with-deps chromium firefox webkit
+            pnpm test:browser --browser all
+          else
+            pnpm exec playwright install --with-deps chromium
+            pnpm test:browser --browser chromium
+          fi
 
   container:
     name: Docker build and smoke test
@@ -61,6 +71,12 @@ jobs:
         with:
           persist-credentials: false
       - run: ./tests/verify.sh container
+      - name: Scan tested image for high and critical vulnerabilities
+        run: |
+          docker save bussola:local-audit -o "$RUNNER_TEMP/bussola.tar"
+          docker run --rm -v "$RUNNER_TEMP/bussola.tar:/image.tar:ro" \
+            anchore/grype:v0.122.1@sha256:661583704a253c0448ed63998b5ea2cd9d5a76ee71eedc4aed439b8ce3e93a1c \
+            docker-archive:/image.tar --fail-on high
       - name: Export tested image
         if: inputs.release
         shell: bash

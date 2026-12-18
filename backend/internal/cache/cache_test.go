@@ -1,4 +1,4 @@
-package main
+package cache_test
 
 import (
 	"bussola/internal/cache"

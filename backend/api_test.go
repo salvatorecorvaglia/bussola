@@ -127,7 +127,7 @@ func TestAPIRateLimit(t *testing.T) {
 
 func TestAPIDashboardFallback(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		f := newFeed(3, 1)
+		f := newFeed(3, 4)
 		svc := dashboardService(func(_ context.Context, path string) (ledger.Record, int) { return f.read(path) })
 		h := api.New(map[string]explorer.Service{"mainnet": svc}, 30)
 		_, hdr := apiRequest(t, h, "GET", "dashboard", "", 200)
@@ -161,3 +161,105 @@ func wireResult(value any, err error) (ledger.Record, int) {
 	return record, api.Status(err)
 }
 func lookupStatus(value ledger.Record, err error) (ledger.Record, int) { return value, api.Status(err) }
+
+func TestCanonicalBlockCache(t *testing.T) {
+	calls := 0
+	svc := dashboardService(func(_ context.Context, path string) (ledger.Record, int) {
+		calls++
+		return ledger.Record{"round": "7"}, 200
+	})
+	h := api.New(map[string]explorer.Service{"mainnet": svc}, 100)
+	for _, id := range []string{"007", "7"} {
+		apiRequest(t, h, "GET", "blocks/"+id, "", 200)
+	}
+	if calls != 1 {
+		t.Fatal(calls)
+	}
+}
+
+func TestOverloadRecovery(t *testing.T) {
+	entered := make(chan struct{}, 4)
+	unblock := make(chan struct{})
+	svc := dashboardService(func(ctx context.Context, path string) (ledger.Record, int) {
+		entered <- struct{}{}
+		<-unblock
+		return ledger.Record{"round": "7"}, 200
+	})
+	h := api.New(map[string]explorer.Service{"mainnet": svc}, 100)
+	done := make(chan int, 4)
+	for _, id := range []string{"1", "2", "3", "4"} {
+		go func() {
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, httptest.NewRequest("GET", "/api/v1/blocks/"+id, nil))
+			done <- w.Code
+		}()
+	}
+	for range 4 {
+		<-entered
+	}
+	_, hdr := apiRequest(t, h, "GET", "dashboard", "", 503)
+	apiRequest(t, h, "GET", "blocks/7", "", 503)
+	apiRequest(t, h, "GET", "health", "", 200)
+	close(unblock)
+	for range 4 {
+		if <-done != 200 {
+			t.Error("failed admitted request")
+		}
+	}
+	if hdr.Get("Retry-After") == "" {
+		t.Error("missing retry hint")
+	}
+	apiRequest(t, h, "GET", "blocks/7", "", 200)
+}
+
+func TestDashboardLeaderCancellation(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := newFeed(3, 4)
+		calls := 0
+		svc := dashboardService(func(ctx context.Context, path string) (ledger.Record, int) {
+			if path == "/v2/status" {
+				calls++
+				if calls == 1 {
+					<-ctx.Done()
+					return nil, 504
+				}
+			}
+			return f.read(path)
+		})
+		h := api.New(map[string]explorer.Service{"mainnet": svc}, 100)
+		get := func(ctx context.Context) chan int {
+			result := make(chan int, 1)
+			go func() {
+				w := httptest.NewRecorder()
+				h.ServeHTTP(w, httptest.NewRequestWithContext(ctx, "GET", "/api/v1/dashboard", nil))
+				result <- w.Code
+			}()
+			synctest.Wait()
+			return result
+		}
+		leader, cancel := context.WithCancel(t.Context())
+		first := get(leader)
+		next := get(t.Context())
+		waiting, stop := context.WithCancel(t.Context())
+		last := get(waiting)
+		stop()
+		if <-last != 504 {
+			t.Fatal("canceled waiter")
+		}
+		cancel()
+		if <-first != 504 || <-next != 200 || calls != 2 {
+			t.Fatal("canceled refresh was shared")
+		}
+	})
+}
+
+func TestContainerHealthProbe(t *testing.T) {
+	srv := httptest.NewServer(api.New(nil, 30))
+	defer srv.Close()
+	if err := checkHealth(srv.URL + "/api/v1/health"); err != nil {
+		t.Fatal(err)
+	}
+	if checkHealth(srv.URL+"/api/v1/unknown") == nil || checkHealth("invalid") == nil {
+		t.Fatal("failed probe reported healthy")
+	}
+}

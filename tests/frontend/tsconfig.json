@@ -1,4 +1,9 @@
 {
 	"extends": "../../frontend/tsconfig.json",
-	"include": ["../../frontend/src/vite-env.d.ts", "unit", "browser", "playwright.config.ts"]
+	"include": [
+		"../../frontend/src/vite-env.d.ts",
+		"unit",
+		"browser",
+		"playwright.config.ts"
+	]
 }

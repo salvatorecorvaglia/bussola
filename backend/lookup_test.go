@@ -6,7 +6,9 @@ import (
 	"bussola/internal/ledger"
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"net/url"
+	"os"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -23,13 +25,13 @@ func TestAccountPagination(t *testing.T) {
 			if want == "created-apps" {
 				want = "created-applications"
 			}
-			source := explorerSource(func(_ context.Context, network, kind, path string, ttl int) (ledger.Record, int) {
+			source := explorerSource(func(_ context.Context, network, kind, path string, ttl time.Duration) (ledger.Record, int) {
 				u, err := url.Parse(path)
 				if err != nil {
 					t.Fatal(err)
 				}
 				q := u.Query()
-				if network != "testnet" || kind != "INDEXER" || ttl != 15 || u.Path != "/v2/accounts/"+zeroAddress+"/"+want || q.Get("limit") != "25" || q.Get("next") != cursor {
+				if network != "testnet" || kind != "INDEXER" || ttl != 15*time.Second || u.Path != "/v2/accounts/"+zeroAddress+"/"+want || q.Get("limit") != "25" || q.Get("next") != cursor {
 					t.Fatalf("unexpected lookup %s %s %s ttl=%d", network, kind, path, ttl)
 				}
 				result := ledger.Record{"next-token": "second+page="}
@@ -64,13 +66,13 @@ func TestAccountPagination(t *testing.T) {
 
 func TestAssetEnrichment(t *testing.T) {
 	var first, second atomic.Int32
-	source := explorerSource(func(_ context.Context, _, kind, path string, ttl int) (ledger.Record, int) {
+	source := explorerSource(func(_ context.Context, _, kind, path string, ttl time.Duration) (ledger.Record, int) {
 		if path == "/v2/accounts/"+zeroAddress+"/assets?limit=25" {
 			return ledger.Record{"assets": []any{
 				ledger.Record{"asset-id": "1", "amount": "50"}, ledger.Record{"asset-id": "2", "amount": "7"}, ledger.Record{"asset-id": "1", "amount": "9"},
 			}}, 200
 		}
-		if kind != "INDEXER" || ttl != 60 {
+		if kind != "INDEXER" || ttl != time.Minute {
 			t.Errorf("unexpected metadata request %s ttl=%d", kind, ttl)
 		}
 		switch path {
@@ -205,8 +207,8 @@ func TestNameResolution(t *testing.T) {
 		{"valid", zeroAddress, false, 200, 200}, {"expired", zeroAddress, true, 200, 404}, {"bad checksum", strings.Repeat("A", 58), false, 200, 404}, {"offline", "", false, 503, 503},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			svc := explorer.New(explorerSource(func(_ context.Context, _, kind, path string, ttl int) (ledger.Record, int) {
-				if kind != "NFD" || path != "/nfd/sub.name.algo" || ttl != 300 {
+			svc := explorer.New(explorerSource(func(_ context.Context, _, kind, path string, ttl time.Duration) (ledger.Record, int) {
+				if kind != "NFD" || path != "/nfd/sub.name.algo" || ttl != 5*time.Minute {
 					t.Fatalf("unexpected lookup %s %s %d", kind, path, ttl)
 				}
 				return ledger.Record{"name": "sub.name.algo", "state": "owned", "depositAccount": tc.address, "expired": tc.expired}, tc.status
@@ -260,4 +262,114 @@ func TestMetadataBudgetIsShared(t *testing.T) {
 			t.Fatal("recovery probes", calls.Load())
 		}
 	})
+}
+
+func TestGroupPages(t *testing.T) {
+	raw := make([]byte, 32)
+	group := base64.StdEncoding.EncodeToString(raw)
+	q := explorer.Lookup{Resource: "groups", ID: base64.RawURLEncoding.EncodeToString(raw)}
+	for _, mode := range []string{"complete", "repeat", "duplicate", "mixed", "empty"} {
+		t.Run(mode, func(t *testing.T) {
+			calls := 0
+			svc := dashboardService(func(_ context.Context, path string) (ledger.Record, int) {
+				calls++
+				if calls > 2 {
+					t.Fatal("extra page", path)
+				}
+				if calls == 2 && !strings.HasSuffix(path, "&next=a%2Bb%2F%3D") {
+					t.Fatal(path)
+				}
+				row := ledger.Record{"group": group, "intra-round-offset": strconv.Itoa(3 - calls)}
+				if mode == "duplicate" {
+					row["id"] = "same"
+				}
+				v := ledger.Record{"transactions": []any{row}}
+				if calls == 1 || mode == "repeat" {
+					v["next-token"] = "a+b/="
+				} else if mode == "mixed" {
+					row["group"] = "other"
+				} else if mode == "empty" {
+					v["transactions"] = []any{}
+				}
+				return v, 200
+			})
+			v, err := svc.Lookup(t.Context(), q)
+			if mode != "complete" {
+				if err != explorer.InvalidData {
+					t.Fatal(err)
+				}
+				return
+			}
+			rows := ledger.List(v["transactions"])
+			if err != nil || len(rows) != 2 || ledger.Object(rows[0])["intra-round-offset"] != "1" || v["next-token"] != nil {
+				t.Fatal(v, err)
+			}
+			if _, err = svc.Lookup(t.Context(), q); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+func TestGroupRetry(t *testing.T) {
+	for _, mode := range []string{"missing", "invalid", "oversized", "cancel", "encoding"} {
+		t.Run(mode, func(t *testing.T) {
+			raw := make([]byte, 32)
+			q := explorer.Lookup{Resource: "groups", ID: base64.RawURLEncoding.EncodeToString(raw)}
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			calls := 0
+			svc := dashboardService(func(_ context.Context, path string) (ledger.Record, int) {
+				calls++
+				row := ledger.Record{"group": base64.StdEncoding.EncodeToString(raw)}
+				page := ledger.Record{"transactions": []any{row}}
+				if calls == 1 {
+					switch mode {
+					case "missing":
+						page["transactions"] = []any{}
+					case "invalid":
+						page["next-token"] = 42
+					case "oversized":
+						page["transactions"] = make([]any, 17)
+					case "cancel":
+						page["next-token"] = "a"
+						cancel()
+					case "encoding":
+						page["extension"] = func() {}
+					}
+				}
+				return page, 200
+			})
+			if _, err := svc.Lookup(ctx, q); err == nil {
+				t.Fatal(mode)
+			}
+			if _, err := svc.Lookup(t.Context(), q); err != nil || calls != 2 {
+				t.Fatal(calls, err)
+			}
+		})
+	}
+}
+
+func TestSharedGroupFixture(t *testing.T) {
+	raw, err := os.ReadFile("../tests/frontend/group-pages.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var pages []ledger.Record
+	if err = json.Unmarshal(raw, &pages); err != nil {
+		t.Fatal(err)
+	}
+	calls := 0
+	svc := dashboardService(func(_ context.Context, path string) (ledger.Record, int) {
+		page := pages[calls]
+		calls++
+		if !ledger.Valid(path, page) {
+			t.Fatal("invalid group page", calls)
+		}
+		return page, 200
+	})
+	result, err := svc.Lookup(t.Context(), explorer.Lookup{Resource: "groups", ID: strings.Repeat("A", 43)})
+	if err != nil || len(ledger.List(result["transactions"])) != 4 || result["orderUnknown"] != true {
+		t.Fatal(result, err)
+	}
 }

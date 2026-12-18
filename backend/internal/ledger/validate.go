@@ -71,13 +71,42 @@ func stringsOnly(value any) bool {
 	}
 	return true
 }
-func transaction(t Record, depth int) bool {
-	if depth > 32 || !reference(t, "sender", true) || !text(t, "tx-type") ||
+
+// Repeated addresses are common in account history and asset opt-ins.
+// Remember just the last verified address for this response, including
+// inner transactions. Never cache failures or share state between requests.
+type transactionValidator struct{ lastAddress string }
+
+func (v *transactionValidator) address(value string) bool {
+	if value == "" {
+		return false
+	}
+	if value == v.lastAddress {
+		return true
+	}
+	if !Identifier(value, true) {
+		return false
+	}
+	v.lastAddress = value
+	return true
+}
+
+func (v *transactionValidator) optionalAddress(fields Record, key string) bool {
+	raw, present := fields[key]
+	if !present {
+		return true
+	}
+	value, _ := raw.(string)
+	return v.address(value)
+}
+
+func (v *transactionValidator) transaction(t Record, depth int) bool {
+	tx := ViewTransaction(t)
+	if depth > 32 || !v.address(tx.Sender) || tx.Kind == "" ||
 		!validABI(t) || !optionalText(t, "operation", "group") || !optionalID(t) || depth == 0 && t["id"] == nil ||
-		!optionalAddress(t, "rekey-to") || !optionalAddress(Object(t["payment-transaction"]), "close-remainder-to") ||
-		!optionalAddress(Object(t["asset-transfer-transaction"]), "sender") || !optionalAddress(Object(t["asset-transfer-transaction"]), "close-to") ||
-		!optionalAddress(Object(t["payment-transaction"]), "receiver") ||
-		!optionalAddress(Object(t["asset-transfer-transaction"]), "receiver") {
+		!v.optionalAddress(t, "rekey-to") || !v.optionalAddress(tx.Payment, "close-remainder-to") ||
+		!v.optionalAddress(tx.Transfer, "sender") || !v.optionalAddress(tx.Transfer, "close-to") ||
+		!v.optionalAddress(tx.Payment, "receiver") || !v.optionalAddress(tx.Transfer, "receiver") {
 		return false
 	}
 	for _, key := range []string{"created-asset-index", "created-application-index", "fee", "confirmed-round", "intra-round-offset"} {
@@ -85,24 +114,28 @@ func transaction(t Record, depth int) bool {
 			return false
 		}
 	}
-	for _, key := range []string{"asset-config-transaction", "application-transaction", "asset-transfer-transaction", "payment-transaction"} {
-		if _, exists := t[key]; exists && Object(t[key]) == nil {
+	for _, part := range []struct {
+		key    string
+		fields Record
+	}{
+		{"asset-config-transaction", tx.Config}, {"application-transaction", tx.Call},
+		{"asset-transfer-transaction", tx.Transfer}, {"payment-transaction", tx.Payment},
+	} {
+		if _, exists := t[part.key]; exists && part.fields == nil {
 			return false
 		}
 	}
-	for _, pair := range [][2]string{{"asset-config-transaction", "asset-id"}, {"application-transaction", "application-id"}, {"payment-transaction", "amount"}, {"asset-transfer-transaction", "amount"}, {"asset-transfer-transaction", "asset-id"}} {
-		obj := Object(t[pair[0]])
-		if !optionalNumber(obj, pair[1]) {
-			return false
-		}
+	if !optionalNumber(tx.Config, "asset-id") || !optionalNumber(tx.Call, "application-id") ||
+		!optionalNumber(tx.Payment, "amount") || !optionalNumber(tx.Transfer, "amount") || !optionalNumber(tx.Transfer, "asset-id") {
+		return false
 	}
-	if args, exists := Object(t["application-transaction"])["application-args"]; exists && !stringsOnly(args) {
+	if args, exists := tx.Call["application-args"]; exists && !stringsOnly(args) {
 		return false
 	}
 	_, nested := t["inner-txns"]
-	return !nested || t["inner-txns"] != nil && rows(t, "inner-txns", func(child Record) bool { return transaction(child, depth+1) })
+	return !nested || t["inner-txns"] != nil && rows(t, "inner-txns", func(child Record) bool { return v.transaction(child, depth+1) })
 }
-func top(t Record) bool { return transaction(t, 0) }
+func (v *transactionValidator) top(t Record) bool { return v.transaction(t, 0) }
 func asset(a Record) bool {
 	p := Object(a["params"])
 	d, ok := CheckedUint(p["decimals"])
@@ -125,14 +158,17 @@ func Valid(path string, r Record) bool {
 	if name, ok := strings.CutPrefix(path, "/nfd/"); ok {
 		return Resolution(name, r, time.Now()) == 200
 	}
+	var transactions transactionValidator
 	parts := strings.Split(path, "/")
 	switch path {
 	case "/v2/status":
-		return numeric(r, "last-round")
+		_, valid := ParseNodeStatus(r)
+		return valid
 	case "/v2/ledger/supply":
 		return numeric(r, "online-money")
 	case "/health":
-		return numeric(r, "round")
+		_, valid := ParseIndexerHealth(r)
+		return valid
 	case "/v2/block-headers":
 		params, err := url.ParseQuery(query)
 		if err != nil {
@@ -152,17 +188,17 @@ func Valid(path string, r Record) bool {
 	case "/v2/transactions":
 		params, err := url.ParseQuery(query)
 		group := params.Get("group-id")
-		return err == nil && rows(r, "transactions", func(t Record) bool { return top(t) && (group == "" || t["group"] == group) })
+		return err == nil && optionalText(r, "next-token") && len(Text(r["next-token"])) <= MaxCursor && rows(r, "transactions", func(t Record) bool { return transactions.top(t) && (group == "" || t["group"] == group) })
 	}
 	if len(parts) < 4 || parts[1] != "v2" {
 		return r != nil
 	}
 	switch parts[2] {
 	case "blocks":
-		return sameID(parts[3], r["round"]) && Header(r) && (r["transactions"] == nil || rows(r, "transactions", top))
+		return sameID(parts[3], r["round"]) && Header(r) && (r["transactions"] == nil || rows(r, "transactions", transactions.top))
 	case "transactions":
 		tx := Object(r["transaction"])
-		return top(tx) && tx["id"] == parts[3]
+		return transactions.top(tx) && tx["id"] == parts[3]
 	case "assets":
 		a := Object(r["asset"])
 		return asset(a) && sameID(parts[3], a["index"])
@@ -184,7 +220,7 @@ func Valid(path string, r Record) bool {
 		case "created-applications":
 			return rows(r, "applications", application)
 		case "transactions":
-			return rows(r, "transactions", top)
+			return rows(r, "transactions", transactions.top)
 		}
 	}
 	return true

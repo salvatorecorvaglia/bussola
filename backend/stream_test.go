@@ -310,7 +310,7 @@ func TestCompactStreamCompatibility(t *testing.T) {
 				polls.Add(1)
 			}
 			if path == "/v2/blocks/7" {
-				tx := ledger.Record{"id": strings.Repeat("A", 52), "sender": zeroAddress, "tx-type": "pay", "confirmed-round": "7", "note": strings.Repeat("x", 8192), "inner-txns": []any{ledger.Record{"tx-type": "pay"}}}
+				tx := ledger.Record{"id": strings.Repeat("A", 52), "sender": zeroAddress, "tx-type": "pay", "confirmed-round": "7", "application-transaction": ledger.Record{"application-id": "9007199254740993", "application-args": []any{"private"}}, "note": strings.Repeat("x", 8192), "inner-txns": []any{ledger.Record{"tx-type": "pay"}}}
 				return ledger.Record{"transactions": []any{tx}}, 200
 			}
 			return f.read(path)
@@ -322,7 +322,7 @@ func TestCompactStreamCompatibility(t *testing.T) {
 		synctest.Wait()
 		small, large := compact.snapshot(), full.snapshot()
 		t.Logf("compact=%d full=%d", len(small), len(large))
-		if polls.Load() != 1 || !strings.Contains(large, "inner-txns") || strings.Contains(small, "inner-txns") || len(small) >= len(large)/4 {
+		if !strings.Contains(small, "9007199254740993") || strings.Contains(small, "private") || polls.Load() != 1 || !strings.Contains(large, "inner-txns") || strings.Contains(small, "inner-txns") || len(small) >= len(large)/4 {
 			t.Fatal("stream projection or shared polling failed")
 		}
 		for _, field := range []string{"id", "sender", "tx-type", "operation", "confirmed-round"} {

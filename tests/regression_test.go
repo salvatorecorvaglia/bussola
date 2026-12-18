@@ -78,54 +78,6 @@ func TestProviderValidation(t *testing.T) {
 		}
 	}
 }
-func TestLimitsAndTrust(t *testing.T) {
-	cleanConfig(t)
-	for _, key := range []string{"TRUSTED_PROXIES", "SSE_PER_PEER", "MAINNET_ALGOD_URL"} {
-		t.Run(key, func(t *testing.T) {
-			t.Setenv(key, "invalid")
-			if key == "MAINNET_ALGOD_URL" {
-				t.Setenv(key, "http://remote.invalid")
-				t.Setenv("MAINNET_ALGOD_TOKEN", "secret")
-			}
-			if _, err := config.Load(); err == nil {
-				t.Fatal(key)
-			}
-		})
-	}
-	t.Setenv("TRUSTED_PROXIES", "192.0.2.0/24")
-	t.Setenv("MAINNET_ALGOD_URL", "http://127.0.0.1:8081")
-	t.Setenv("MAINNET_ALGOD_TOKEN", "local")
-	cfg, err := config.Load()
-	if err != nil {
-		t.Fatal(err)
-	}
-	h := api.WithPeers(nil, 1, 1, cfg.TrustedProxies)
-	for _, tc := range []struct {
-		peer, client string
-		code         int
-	}{{"192.0.2.1:1", "1.1.1.1", 200}, {"192.0.2.1:1", "1.1.1.2", 200}, {"192.0.2.1:1", "invalid", 200}, {"127.0.0.1", "1.1.1.3", 200}, {"127.0.0.1", "1.1.1.4", 429}, {"unknown", "", 200}} {
-		r := httptest.NewRequest("GET", "/api/v1/networks", nil)
-		r.RemoteAddr = tc.peer
-		r.Header.Set("X-Real-IP", tc.client)
-		w := httptest.NewRecorder()
-		h.ServeHTTP(w, r)
-		if w.Code != tc.code {
-			t.Fatal(tc, w.Code)
-		}
-	}
-	svc := dashboardService(func(context.Context, string) (ledger.Record, int) { return nil, 404 })
-	for _, q := range []explorer.Lookup{{Resource: "groups", ID: strings.Repeat("A", 42) + "B"}, {Resource: "blocks", ID: strings.Repeat("0", 21)}, {Resource: "accounts", ID: zeroAddress, Collection: "assets", Cursor: strings.Repeat("x", 2049)}} {
-		if _, code := lookupStatus(svc.Lookup(t.Context(), q)); code != 400 {
-			t.Fatal(q.Resource, code)
-		}
-	}
-	if _, code := lookupStatus(svc.Lookup(t.Context(), explorer.Lookup{Resource: "accounts", ID: zeroAddress, Collection: "assets", Cursor: strings.Repeat("x", 2048)})); code != 404 {
-		t.Fatal(code)
-	}
-	if _, code := cache.New().Get(t.Context(), strings.Repeat("x", 8193), time.Minute, nil); code != 400 {
-		t.Fatal(code)
-	}
-}
 func TestPeerStreamLimit(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		svc := dashboardService(func(ctx context.Context, _ string) (ledger.Record, int) { <-ctx.Done(); return nil, 504 })
@@ -285,5 +237,20 @@ func TestSequenceAndChecksum(t *testing.T) {
 	}
 	if ledger.Header(ledger.Record{"round": "1", "timestamp": "1", "proposer": strings.Repeat("A", 58)}) {
 		t.Error("bad checksum")
+	}
+}
+
+func TestLookupLimits(t *testing.T) {
+	svc := dashboardService(func(context.Context, string) (ledger.Record, int) { return nil, 404 })
+	for _, q := range []explorer.Lookup{{Resource: "groups", ID: strings.Repeat("A", 42) + "B"}, {Resource: "blocks", ID: strings.Repeat("0", 21)}, {Resource: "accounts", ID: zeroAddress, Collection: "assets", Cursor: strings.Repeat("x", 2049)}} {
+		if _, code := lookupStatus(svc.Lookup(t.Context(), q)); code != 400 {
+			t.Fatal(q.Resource, code)
+		}
+	}
+	if _, code := lookupStatus(svc.Lookup(t.Context(), explorer.Lookup{Resource: "accounts", ID: zeroAddress, Collection: "assets", Cursor: strings.Repeat("x", 2048)})); code != 404 {
+		t.Fatal(code)
+	}
+	if _, code := cache.New().Get(t.Context(), strings.Repeat("x", 8193), time.Minute, nil); code != 400 {
+		t.Fatal(code)
 	}
 }

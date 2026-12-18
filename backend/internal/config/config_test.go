@@ -1,7 +1,9 @@
-package main
+package config_test
 
 import (
+	"bussola/internal/api"
 	"bussola/internal/config"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -105,7 +107,7 @@ func TestConfigABIFile(t *testing.T) {
 	if _, err := config.Load(); err == nil {
 		t.Fatal("accepted missing ABI file")
 	}
-	for _, bad := range []string{"{", `{"testnet":{"42":true}}`} {
+	for _, bad := range []string{"{", `{"invalid":{}}`, `{"mainnet":{"01":["a()void"]}}`, `{"mainnet":{"1":["invalid"]}}`, `{"mainnet":{"1":["bad(void)void"]}}`, `{"testnet":{"42":true}}`} {
 		if err := os.WriteFile(path, []byte(bad), 0600); err != nil {
 			t.Fatal(err)
 		}
@@ -113,7 +115,7 @@ func TestConfigABIFile(t *testing.T) {
 			t.Error("accepted invalid ABI file")
 		}
 	}
-	if err := os.WriteFile(path, []byte(`{"testnet":{"42":["read(uint64)void"]}}`), 0600); err != nil {
+	if err := os.WriteFile(path, []byte(`{"testnet":{"1":["a()void"],"42":["read(uint64)void"]}}`), 0600); err != nil {
 		t.Fatal(err)
 	}
 	cfg, err := config.Load()
@@ -131,5 +133,50 @@ func TestOrphanFallback(t *testing.T) {
 	t.Setenv("MAINNET_INDEXER_FALLBACK_TOKEN", "unused")
 	if _, err := config.Load(); err == nil {
 		t.Fatal("missing fallback URL")
+	}
+}
+
+func TestExplicitCredentialTarget(t *testing.T) {
+	cleanConfig(t)
+	t.Setenv("MAINNET_INDEXER_TOKEN", "private")
+	if _, err := config.Load(); err == nil || strings.Contains(err.Error(), "private") {
+		t.Fatal("missing or unsafe configuration error")
+	}
+}
+
+func TestLimitsAndTrust(t *testing.T) {
+	cleanConfig(t)
+	for _, key := range []string{"TRUSTED_PROXIES", "SSE_PER_PEER", "MAINNET_ALGOD_URL"} {
+		t.Run(key, func(t *testing.T) {
+			t.Setenv(key, "invalid")
+			if key == "MAINNET_ALGOD_URL" {
+				t.Setenv(key, "http://remote.invalid")
+				t.Setenv("MAINNET_ALGOD_TOKEN", "secret")
+			}
+			if _, err := config.Load(); err == nil {
+				t.Fatal(key)
+			}
+		})
+	}
+	t.Setenv("TRUSTED_PROXIES", "192.0.2.0/24")
+	t.Setenv("MAINNET_ALGOD_URL", "http://127.0.0.1:8081")
+	t.Setenv("MAINNET_ALGOD_TOKEN", "local")
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := api.WithPeers(nil, 1, 1, cfg.TrustedProxies)
+	for _, tc := range []struct {
+		peer, client string
+		code         int
+	}{{"192.0.2.1:1", "1.1.1.1", 200}, {"192.0.2.1:1", "1.1.1.2", 200}, {"192.0.2.1:1", "invalid", 200}, {"127.0.0.1", "1.1.1.3", 200}, {"127.0.0.1", "1.1.1.4", 429}, {"unknown", "", 200}} {
+		r := httptest.NewRequest("GET", "/api/v1/networks", nil)
+		r.RemoteAddr = tc.peer
+		r.Header.Set("X-Real-IP", tc.client)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != tc.code {
+			t.Fatal(tc, w.Code)
+		}
 	}
 }

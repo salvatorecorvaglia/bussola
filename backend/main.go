@@ -7,6 +7,7 @@ import (
 	"bussola/internal/gateway"
 	"context"
 	"embed"
+	"errors"
 	"io/fs"
 	"log"
 	"log/slog"
@@ -22,7 +23,29 @@ import (
 //go:embed web
 var web embed.FS
 
+func checkHealth(url string) error {
+	client := http.Client{Timeout: 5 * time.Second}
+	response, err := client.Get(url)
+	if err != nil {
+		return err
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		return errors.New(response.Status)
+	}
+	return nil
+}
+
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "healthcheck" {
+		if err := checkHealth("http://127.0.0.1:8080/api/v1/health"); err != nil {
+			log.Fatal(err)
+		}
+		if peak, err := os.ReadFile("/sys/fs/cgroup/memory.peak"); err == nil {
+			log.Printf("Peak container bytes %s", peak)
+		}
+		return
+	}
 	level := slog.LevelInfo
 	if os.Getenv("LOG_LEVEL") == "debug" {
 		level = slog.LevelDebug

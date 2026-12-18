@@ -49,8 +49,11 @@ func (data *Dashboard) clone() *Dashboard {
 }
 
 func (s *snapshot) resolve(data *Dashboard, err error, started, now time.Time) (*Dashboard, error) {
+	var complete *Dashboard
+	if err == nil && data.Warning == "" && data.Stake != nil {
+		complete = data.clone()
+	}
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	var round uint64
 	if data != nil {
 		round, _ = ledger.CheckedUint(data.Round)
@@ -59,15 +62,18 @@ func (s *snapshot) resolve(data *Dashboard, err error, started, now time.Time) (
 		}
 	}
 	retryable := err == RateLimited || err == InvalidData || err == Unavailable || err == TimedOut
-	if err == nil && data.Warning == "" && data.Stake != nil {
+	if err == nil && complete != nil {
 		if round > s.highest || started.After(s.at) {
-			s.completeRound, s.data, s.at = round, data.clone(), started
+			s.completeRound, s.data, s.at = round, complete, started
 		}
 	} else if (retryable || data != nil && data.Degraded) && s.data != nil && s.completeRound == s.highest && now.Sub(s.at) <= 30*time.Second {
-		cached := s.data.clone()
+		// Published snapshots are immutable. Copy after releasing the lock.
+		saved, at := s.data, s.at
+		s.mu.Unlock()
+		cached := saved.clone()
 		cached.Stale = true
-		cached.AsOf = s.at.UTC().Format(time.RFC3339)
-		cached.warn("Upstream unavailable. Showing cached activity from " + s.at.UTC().Format("15:04:05 UTC"))
+		cached.AsOf = at.UTC().Format(time.RFC3339)
+		cached.warn("Upstream unavailable. Showing cached activity from " + at.UTC().Format("15:04:05 UTC"))
 		if data != nil {
 			cached.Warnings = append(cached.Warnings, data.Warnings...)
 		}
@@ -76,5 +82,6 @@ func (s *snapshot) resolve(data *Dashboard, err error, started, now time.Time) (
 	if err == nil {
 		s.highest = max(round, s.highest)
 	}
+	s.mu.Unlock()
 	return data, err
 }

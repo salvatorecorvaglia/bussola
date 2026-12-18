@@ -12,6 +12,13 @@ const responses = {
  "/v2/block-headers":{blocks:[{round:7,timestamp:123}]},
  "/v2/blocks/7":{round:7,timestamp:123,transactions:[]}
 }
+const sender="A".repeat(52)+"Y5HFKQ"
+const transactions=Array.from({length:3000},(_,i)=>({
+ id:i.toString(2).replaceAll("0","A").replaceAll("1","B").padStart(51,"A")+"A",
+ sender,"tx-type":"pay",note:"x".repeat(512),
+ "payment-transaction":{receiver:sender,amount:"18446744073709551615"}
+}))
+for(let round=100;round<112;round++)responses["/v2/blocks/"+round]={round,timestamp:123,transactions}
 http.createServer((req,res)=>{
  const data=responses[req.url.split("?")[0]]
  res.writeHead(data?200:404)
@@ -23,7 +30,7 @@ cleanup() {
   docker rm -f "$fixture" >/dev/null
 }
 trap cleanup EXIT
-app=$(docker run -d --read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 128 --memory 512m --cpus 2 -e TRUSTED_PROXIES=127.0.0.1/32 -e SSE_PER_PEER=1 --network "container:$fixture" -e ENABLED_NETWORKS=mainnet -e MAINNET_ALGOD_URL=http://127.0.0.1:8000 -e MAINNET_INDEXER_URL=http://127.0.0.1:8000 "$image")
+app=$(docker run -d --read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 128 --memory 512m -e GOMEMLIMIT=350MiB --cpus 2 -e TRUSTED_PROXIES=127.0.0.1/32 -e SSE_PER_PEER=1 --network "container:$fixture" -e ENABLED_NETWORKS=mainnet -e MAINNET_ALGOD_URL=http://127.0.0.1:8000 -e MAINNET_INDEXER_URL=http://127.0.0.1:8000 "$image")
 proxy=$(docker run -d --network "container:$fixture" -v "$PWD/deploy/bussola.conf:/etc/nginx/conf.d/default.conf:ro" nginx:stable-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce)
 docker exec "$proxy" nginx -t
 docker exec "$fixture" node --input-type=module -e '
@@ -69,6 +76,25 @@ assert.match(data,/"round":"7"/)
 assert.ok(data.split("data: ").length>=3)
 await new Promise(resolve=>setTimeout(resolve,200))
 }
+const results=await Promise.all(Array.from({length:12},async(_,i)=>{
+ const round=100+i
+ const r=await fetch("http://127.0.0.1:8001/api/v1/blocks/"+round,{signal:AbortSignal.timeout(18000)})
+ if(r.status===503){
+  assert.ok(r.headers.has("Retry-After"))
+  await r.body.cancel()
+  return false
+ }
+ assert.equal(r.status,200)
+ const block=await r.json()
+ assert.equal(block.round,String(round))
+ assert.equal(block.transactions.length,3000)
+ assert.equal(block.transactions[2999]["payment-transaction"].amount,"18446744073709551615")
+ return true
+}))
+assert.ok(results.some(Boolean))
+console.log("Large blocks completed",results.filter(Boolean).length,"of",results.length)
+
 '
+docker exec "$app" /bussola healthcheck
 docker stop -t 18 "$app" >/dev/null
 test "$(docker inspect -f '{{.State.ExitCode}}' "$app")" = 0

@@ -70,6 +70,9 @@ func Load() (Config, error) {
 				host = "https://api.testnet.nf.domains"
 			}
 			key := strings.ToUpper(n) + "_" + kind
+			if os.Getenv(key+"_TOKEN") != "" && os.Getenv(key+"_URL") == "" {
+				return Config{}, fmt.Errorf("%s_TOKEN requires explicit %s_URL", key, key)
+			}
 			host = env(key+"_URL", host)
 
 			if host != "" && strings.TrimRight(host, "/") == "" {
@@ -106,10 +109,26 @@ func Load() (Config, error) {
 	if file := os.Getenv("ABI_FILE"); file != "" {
 		data, err := os.ReadFile(file)
 		if err != nil {
-			return Config{}, err
+			return Config{}, fmt.Errorf("cannot read ABI_FILE")
 		}
-		if err = json.Unmarshal(data, &cfg.Signatures); err != nil {
-			return Config{}, err
+		if err = json.Unmarshal(data, &cfg.Signatures); err != nil || cfg.Signatures == nil {
+			return Config{}, fmt.Errorf("invalid ABI_FILE")
+		}
+		for network, apps := range cfg.Signatures {
+			if network != "mainnet" && network != "testnet" || apps == nil {
+				return Config{}, fmt.Errorf("invalid ABI_FILE network")
+			}
+			for id, methods := range apps {
+				n, e := strconv.ParseUint(id, 10, 64)
+				if e != nil || strconv.FormatUint(n, 10) != id || len(methods) == 0 {
+					return Config{}, fmt.Errorf("invalid ABI_FILE application")
+				}
+				for _, sig := range methods {
+					if !decoder.ValidSignature(sig) {
+						return Config{}, fmt.Errorf("unsupported ABI_FILE method")
+					}
+				}
+			}
 		}
 	}
 	return cfg, nil

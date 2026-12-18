@@ -134,10 +134,15 @@ test("paused feed, exact creation links, nested calls and ABI decoding", async (
 	const input = await screen.findByLabelText("ARC-4 signature");
 	fireEvent.change(input, { target: { value: "flag(bool)void" } });
 	fireEvent.click(screen.getByText("Decode"));
-	await screen.findByText(/"values":\["true"\]/);
+	await screen.findByText(/Argument 1 = true/);
+	fireEvent.change(input, { target: { value: "changed" } });
+	expect(screen.queryByText(/Argument 1 = true/)).toBeNull();
 	fireEvent.click(screen.getByText(/Depth 1/));
+	await screen.findByText("payment transaction");
+	for (const field of screen.getAllByText("Fields")) fireEvent.click(field);
 	await screen.findByText("9,007,199,254.740993 ALGO");
 	fireEvent.click(screen.getByRole("link", { name: "101" }));
+	fireEvent.click(await screen.findByText("Fields"));
 	await screen.findByText("creator");
 });
 test("history pagination, exact holdings, created resources and supply", async () => {
@@ -198,7 +203,10 @@ test("opaque extensions never become amounts or ledger links", async () => {
 			},
 		},
 	});
-	await screen.findByText("42 base units");
+	await screen.findByText(/42 base units/);
+	expect(screen.queryByText("999")).toBeNull();
+	for (const field of screen.getAllByText("Fields")) fireEvent.click(field);
+	await screen.findByText("999");
 	expect(screen.getByText("3").closest("a")?.getAttribute("href")).toContain(
 		"/asset/3",
 	);
@@ -215,6 +223,9 @@ test("name resolution and keyboard reset", async () => {
 	fireEvent.submit(searchForm(input));
 	await screen.findByRole("alert");
 	fireEvent.keyDown(document, { key: "Escape" });
+	expect(screen.queryByRole("alert")).not.toBeNull();
+	fireEvent.keyDown(input, { key: "Escape" });
+	expect(screen.queryByRole("alert")).toBeNull();
 	fireEvent.change(input, { target: { value: "alice.algo" } });
 	fireEvent.submit(searchForm(input));
 	await screen.findByLabelText("Transaction type");
@@ -238,4 +249,33 @@ test.each([
 	expect(new ApiFailure(400, `/api/v1/${url}`).message).not.toContain(
 		"checksum",
 	);
+});
+
+test.each([
+	[404, "Name not found on this network"],
+	[429, "Rate limited. Try again shortly."],
+	[504, "Network request timed out"],
+] as const)("name resolution reports %i", async (status, message) => {
+	mount("/", { "nfd/alice.algo": status });
+	const input = await screen.findByLabelText("Search Algorand");
+	fireEvent.change(input, { target: { value: "alice.algo" } });
+	fireEvent.submit(searchForm(input));
+	await screen.findByText(message);
+});
+test("disclosed application arguments show bytes without interpreting extensions", async () => {
+	mount("/tx/" + id);
+	fireEvent.click(await screen.findByText("Fields"));
+	fireEvent.click(await screen.findByText("2 items"));
+	await screen.findByText(/0x80/);
+});
+test("ABI errors are recoverable", async () => {
+	mount("/tx/" + id, { "abi/decode": 400 });
+	const input = await screen.findByLabelText("ARC-4 signature");
+	fireEvent.change(input, { target: { value: "flag(bool)void" } });
+	fireEvent.click(screen.getByText("Decode"));
+	await screen.findByText("Unsupported signature or argument mismatch");
+	fireEvent.change(input, { target: { value: "alternate()void" } });
+	expect(
+		screen.queryByText("Unsupported signature or argument mismatch"),
+	).toBeNull();
 });

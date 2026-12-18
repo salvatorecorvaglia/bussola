@@ -1,33 +1,14 @@
-package main
+package decoder_test
 
 import (
 	"bussola/internal/decoder"
 	"bussola/internal/ledger"
 	"crypto/sha512"
-	"encoding/base32"
 	"encoding/base64"
-	"encoding/binary"
-	"strconv"
-	"strings"
 	"testing"
 )
 
 const zeroAddress = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAY5HFKQ"
-
-func TestIdentifiers(t *testing.T) {
-	tx := strings.Repeat("A", 52)
-	for _, tc := range []struct {
-		id             string
-		address, valid bool
-	}{
-		{zeroAddress, true, true}, {zeroAddress[:56] + "AA", true, false}, {strings.ToLower(zeroAddress), true, false},
-		{tx, false, true}, {tx, true, false}, {tx[:51] + "B", false, false}, {zeroAddress, false, false},
-	} {
-		if ledger.Identifier(tc.id, tc.address) != tc.valid {
-			t.Errorf("unexpected validation for %q in address mode %v", tc.id, tc.address)
-		}
-	}
-}
 
 func TestOperations(t *testing.T) {
 	for _, tc := range []struct {
@@ -78,28 +59,6 @@ func TestABIVectors(t *testing.T) {
 	}
 }
 
-func FuzzABIUint64(f *testing.F) {
-	f.Add([]byte{})
-	f.Add([]byte{0, 32, 0, 0, 0, 0, 0, 1})
-	f.Add([]byte{255, 255, 255, 255, 255, 255, 255, 255})
-	f.Fuzz(func(t *testing.T, b []byte) {
-		result, err := decoder.Decode("read(uint64)void", []string{"zIWeCQ==", base64.StdEncoding.EncodeToString(b)})
-		if len(b) != 8 {
-			if err != decoder.ErrArgumentMismatch || result != nil {
-				t.Fatalf("accepted %d bytes", len(b))
-			}
-			return
-		}
-		if err != nil {
-			t.Fatal(err)
-		}
-		values := result.Values
-		if len(values) != 1 || values[0] != strconv.FormatUint(binary.BigEndian.Uint64(b), 10) {
-			t.Fatalf("wrong decode for %x: %v", b, result)
-		}
-	})
-}
-
 func TestDerivedOperations(t *testing.T) {
 	for _, sig := range []string{"bad name()void", "ok()uint7", "ok()uint520", "ok()void!", "x(()void"} {
 		hash := sha512.Sum512_256([]byte(sig))
@@ -123,25 +82,23 @@ func TestDerivedOperations(t *testing.T) {
 	}
 }
 
-func FuzzCanonicalIdentifiers(f *testing.F) {
-	f.Add(zeroAddress)
-	f.Add(strings.Repeat("A", 51) + "Q")
-	f.Add(strings.Repeat("A", 51) + "B")
-	f.Add(zeroAddress[:57] + "R")
-	f.Fuzz(func(t *testing.T, id string) {
-		if len(id) > 58 {
-			return
+func TestSignatureAndDecoderAgree(t *testing.T) {
+	for _, tc := range []struct {
+		signature string
+		valid     bool
+		args      []string
+	}{
+		{"ping()void", true, nil},
+		{"refs(account,asset,application,byte)void", true, []string{"AA==", "AQ==", "Ag==", "Aw=="}},
+		{"bad(void)void", false, []string{"AA=="}},
+		{"bad(uint7)void", false, []string{"AA=="}},
+		{"overflow(byte,byte,byte,byte,byte,byte,byte,byte,byte,byte,byte,byte,byte,byte,byte,byte)void", false, nil},
+	} {
+		hash := sha512.Sum512_256([]byte(tc.signature))
+		args := append([]string{base64.StdEncoding.EncodeToString(hash[:4])}, tc.args...)
+		_, err := decoder.Decode(tc.signature, args)
+		if decoder.ValidSignature(tc.signature) != tc.valid || (err == nil) != tc.valid {
+			t.Error(tc.signature, err)
 		}
-		codec := base32.StdEncoding.WithPadding(base32.NoPadding)
-		raw, err := codec.DecodeString(id)
-		for _, address := range []bool{false, true} {
-			valid := err == nil && len(raw) == 32 && codec.EncodeToString(raw) == id
-			if address {
-				valid = err == nil && len(raw) == 36 && ledger.Address(raw[:32]) == id
-			}
-			if ledger.Identifier(id, address) != valid {
-				t.Fatalf("round-trip mismatch %q", id)
-			}
-		}
-	})
+	}
 }

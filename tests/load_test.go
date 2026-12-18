@@ -20,6 +20,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -33,7 +34,7 @@ func fixtureGateway() *gateway.Gateway {
 func BenchmarkGatewayHit(b *testing.B) {
 	g := fixtureGateway()
 	for b.Loop() {
-		g.Get(b.Context(), "mainnet", "INDEXER", "/v2/blocks/5", 3600)
+		g.Get(b.Context(), "mainnet", "INDEXER", "/v2/blocks/5", time.Hour)
 	}
 }
 func BenchmarkAssetPage(b *testing.B) {
@@ -79,7 +80,7 @@ func TestSustainedLoad(t *testing.T) {
 			wg.Go(func() {
 				for i := 0; time.Since(started) < 5*time.Second; i++ {
 					before := time.Now()
-					_, code := g.Get(t.Context(), "mainnet", "INDEXER", "/v2/blocks/"+ledger.Text((i+worker*257)%4096), 3600)
+					_, code := g.Get(t.Context(), "mainnet", "INDEXER", "/v2/blocks/"+ledger.Text((i+worker*257)%4096), time.Hour)
 					samples[worker] = append(samples[worker], time.Since(before))
 					if code != 200 {
 						t.Errorf("status %d", code)
@@ -182,4 +183,57 @@ func BenchmarkColdBlock(b *testing.B) {
 			b.Fatal(w.Code)
 		}
 	}
+}
+
+func BenchmarkConcurrentBlocks(b *testing.B) {
+	benchmarkConcurrentBlocks(b, false)
+}
+
+// Compare against a page where adjacent addresses never repeat. This
+// isolates JSON and ledger work from the self-transfer checksum fast path.
+func BenchmarkConcurrentBlocksDistinct(b *testing.B) {
+	benchmarkConcurrentBlocks(b, true)
+}
+
+func benchmarkConcurrentBlocks(b *testing.B, distinct bool) {
+	var rows strings.Builder
+	for i := range 1500 {
+		sum := sha256.Sum256([]byte(strconv.Itoa(i)))
+		if i > 0 {
+			rows.WriteByte(',')
+		}
+		sender, receiver := zeroAddress, zeroAddress
+		if distinct {
+			other := sha256.Sum256(sum[:])
+			sender, receiver = ledger.Address(sum[:]), ledger.Address(other[:])
+		}
+		fmt.Fprintf(&rows, `{"id":"%s","sender":"%s","tx-type":"pay","fee":1000,"payment-transaction":{"amount":18446744073709551615,"receiver":"%s"},"note":"%s"}`, base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(sum[:]), sender, receiver, strings.Repeat("x", 512))
+	}
+	suffix := `,"timestamp":123,"transactions":[` + rows.String() + "]}"
+	h := handler(config.Config{RequestsPerSecond: 100000, Networks: map[string]map[string]config.Endpoint{"mainnet": {"INDEXER": {URL: "https://fixture.invalid"}}}}, providerFunc(func(r *http.Request) (*http.Response, error) {
+		prefix := `{"round":` + strings.TrimPrefix(r.URL.Path, "/v2/blocks/")
+		return &http.Response{StatusCode: 200, ContentLength: int64(len(prefix) + len(suffix)), Body: io.NopCloser(io.MultiReader(strings.NewReader(prefix), strings.NewReader(suffix)))}, nil
+	}))
+	var seq, ok atomic.Int64
+	b.ResetTimer()
+	b.RunParallel(func(pb *testing.PB) {
+		for pb.Next() {
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, httptest.NewRequest("GET", "/api/v1/blocks/"+strconv.FormatInt(seq.Add(1), 10), nil))
+			switch w.Code {
+			case 200:
+				ok.Add(1)
+			case 503:
+				if w.Header().Get("Retry-After") == "" {
+					b.Error("overload without retry delay")
+				}
+			default:
+				b.Errorf("status %d", w.Code)
+			}
+		}
+	})
+	if ok.Load() == 0 {
+		b.Fatal("no successful requests")
+	}
+	b.ReportMetric(float64(ok.Load())/b.Elapsed().Seconds(), "blocks/s")
 }

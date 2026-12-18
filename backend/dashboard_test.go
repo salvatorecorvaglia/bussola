@@ -14,9 +14,9 @@ import (
 	"time"
 )
 
-type explorerSource func(context.Context, string, string, string, int) (ledger.Record, int)
+type explorerSource func(context.Context, string, string, string, time.Duration) (ledger.Record, int)
 
-func (f explorerSource) Get(ctx context.Context, network, kind, path string, ttl int) (ledger.Record, int) {
+func (f explorerSource) Get(ctx context.Context, network, kind, path string, ttl time.Duration) (ledger.Record, int) {
 	return f(ctx, network, kind, path, ttl)
 }
 
@@ -58,7 +58,9 @@ func (f *feed) read(path string) (ledger.Record, int) {
 }
 
 func dashboardService(read func(context.Context, string) (ledger.Record, int)) explorer.Service {
-	return explorer.New(explorerSource(func(ctx context.Context, _, _, path string, _ int) (ledger.Record, int) { return read(ctx, path) }), "testnet", nil)
+	return explorer.New(explorerSource(func(ctx context.Context, _, _, path string, _ time.Duration) (ledger.Record, int) {
+		return read(ctx, path)
+	}), "testnet", nil)
 }
 
 func TestDashboardFeed(t *testing.T) {
@@ -142,7 +144,7 @@ func TestDashboardDegradation(t *testing.T) {
 		{"lag", "", "Indexer catching up", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			f := newFeed(3, 3)
+			f := newFeed(3, 4)
 			f.fail, f.code = tc.path, 503
 			if tc.name == "lag" {
 				f.headers = f.headers[:2]
@@ -165,7 +167,7 @@ func TestDashboardDegradation(t *testing.T) {
 
 func TestDashboardSnapshot(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		f := newFeed(7, 1)
+		f := newFeed(7, 8)
 		service := dashboardService(func(_ context.Context, path string) (ledger.Record, int) { return f.read(path) })
 		start := time.Now()
 		fresh, code := wireResult(service.Dashboard(t.Context()))
@@ -179,7 +181,7 @@ func TestDashboardSnapshot(t *testing.T) {
 				t.Fatalf("expected complete stale snapshot: %d %v", status, d)
 			}
 			tx := ledger.List(d["transactions"])
-			if len(tx) != 3 || ledger.Object(tx[0])["id"] != "7-2" {
+			if len(tx) != 15 || ledger.Object(tx[0])["id"] != "7-2" {
 				t.Fatalf("mixed feed: %v", tx)
 			}
 		}
@@ -234,10 +236,10 @@ func TestDashboardOverlappingRefresh(t *testing.T) {
 			return d
 		}
 		done := make(chan ledger.Record, 1)
-		go func() { done <- get(newFeed(1, 1)) }()
+		go func() { done <- get(newFeed(1, 2)) }()
 		synctest.Wait()
 		time.Sleep(time.Second)
-		get(newFeed(2, 1))
+		get(newFeed(2, 3))
 		close(release)
 		if d := <-done; d["round"] != "2" || d["stale"] != true {
 			t.Error("unexpected first response")
@@ -251,7 +253,7 @@ func TestDashboardOverlappingRefresh(t *testing.T) {
 
 func TestDashboardInvalidInput(t *testing.T) {
 	for _, badPath := range []string{"/v2/status", "/v2/block-headers?min-round=0&max-round=1&limit=41"} {
-		f := newFeed(1, 1)
+		f := newFeed(1, 2)
 		service := dashboardService(func(_ context.Context, path string) (ledger.Record, int) {
 			if path == badPath {
 				return ledger.Record{"last-round": "-1", "blocks": []any{ledger.Record{"round": "1"}}}, 200
@@ -285,7 +287,7 @@ func TestDashboardEmptyBlock(t *testing.T) {
 
 func TestDashboardDeadline(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		f := newFeed(1, 1)
+		f := newFeed(1, 2)
 		service := dashboardService(func(ctx context.Context, path string) (ledger.Record, int) {
 			if path == "/v2/status" {
 				if _, ok := ctx.Deadline(); ok {
@@ -325,12 +327,12 @@ func TestFailoverAndHeaderGaps(t *testing.T) {
 	if status != 200 || d["seconds"] != nil || d["tps"] != nil {
 		t.Fatal("gap", d)
 	}
-	f = newFeed(58, 21)
+	f = newFeed(58, 41)
 	d, status = wireResult(service.Dashboard(t.Context()))
-	if status != 200 || d["round"] != "60" || d["stale"] != true {
+	if status != 502 {
 		t.Fatal("regression", d)
 	}
-	f = newFeed(60, 21)
+	f = newFeed(60, 41)
 	d, status = wireResult(service.Dashboard(t.Context()))
 	if status != 200 || d["seconds"] != 2.0 || d["stale"] != nil {
 		t.Fatal("recovery", d)
@@ -371,5 +373,43 @@ func TestActivityReuseAndCorrections(t *testing.T) {
 	advanced, err := svc.Dashboard(t.Context())
 	if err != nil || advanced.Round != "61" || requests.Load() != 7 || *advanced.Seconds != 2 {
 		t.Fatal(advanced, err, requests.Load())
+	}
+}
+
+func BenchmarkDashboardRounds(b *testing.B) {
+	for _, mode := range []string{"cold", "warm", "advancing"} {
+		b.Run(mode, func(b *testing.B) {
+			f := newFeed(60, 41)
+			read := func(_ context.Context, path string) (ledger.Record, int) { return f.read(path) }
+			svc := dashboardService(read)
+			for b.Loop() {
+				switch mode {
+				case "cold":
+					svc = dashboardService(read)
+				case "advancing":
+					f = newFeed(f.round+1, 41)
+				}
+				if _, err := svc.Dashboard(b.Context()); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
+}
+
+func TestIncompleteWindowsNeverReplaceSnapshot(t *testing.T) {
+	for _, n := range []int{0, 1, 40} {
+		t.Run(strconv.Itoa(n), func(t *testing.T) {
+			f := newFeed(60, n)
+			service := dashboardService(func(_ context.Context, path string) (ledger.Record, int) { return f.read(path) })
+			partial, err := service.Dashboard(t.Context())
+			if err != nil || partial.Warning == "" {
+				t.Fatal("unmarked partial dashboard", partial, err)
+			}
+			f.fail, f.code = "/v2/status", 503
+			if _, err = service.Dashboard(t.Context()); err != explorer.Unavailable {
+				t.Fatal("partial dashboard became a snapshot", err)
+			}
+		})
 	}
 }

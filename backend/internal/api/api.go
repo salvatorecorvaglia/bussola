@@ -13,6 +13,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"strconv"
 	"time"
 )
 
@@ -33,7 +34,7 @@ func New(services map[string]explorer.Service, rate int) http.Handler {
 func WithPeers(services map[string]explorer.Service, rate, limit int, trusted []netip.Prefix) http.Handler {
 	streams := make(map[string]*hub)
 	for name, service := range services {
-		streams[name] = newHub(service.Dashboard)
+		streams[name] = newHub(sharedDashboard(service))
 		if limit > 0 {
 			streams[name].limit = limit
 		}
@@ -129,6 +130,9 @@ func respond(w http.ResponseWriter, v any, c int) {
 
 // Cache only validated, enriched block bytes. The ledger maps never escape to another caller.
 func (api API) block(ctx context.Context, w http.ResponseWriter, service explorer.Service, network string, q explorer.Lookup) {
+	if n, err := strconv.ParseUint(q.ID, 10, 64); err == nil {
+		q.ID = strconv.FormatUint(n, 10)
+	}
 	body, status := api.blocks.Get(ctx, network+":"+q.ID, time.Minute, func() ([]byte, int) {
 		block, err := service.Lookup(ctx, q)
 		if err != nil {
@@ -206,8 +210,13 @@ func (api API) lookup(w http.ResponseWriter, r *http.Request) {
 	case "/api/v1/ready":
 		record, err = service.Ready(ctx)
 	case "/api/v1/dashboard":
-		record, err = service.Dashboard(ctx)
+		record, err = api.streams[network(r)].poll(ctx)
 	default:
+		if !admit(ctx) {
+			respond(w, nil, 503)
+			return
+		}
+		defer release()
 		q := r.URL.Query()
 		lookup := explorer.Lookup{Resource: r.PathValue("resource"), ID: r.PathValue("id"), Collection: r.PathValue("collection"), Type: q.Get("type"), Cursor: q.Get("next")}
 		if lookup.Resource == "accounts" && lookup.Collection != "transactions" && q.Has("type") {

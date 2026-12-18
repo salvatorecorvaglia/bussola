@@ -38,14 +38,19 @@ jobs:
       - run: ./tests/verify.sh backend
       - if: inputs.release
         run: ./tests/run.sh -race -count=3
-      - name: Install frontend dependencies and browsers
+      - name: Install frontend dependencies
         working-directory: frontend
         run: |
           npm install -g pnpm@12.23.0
           pnpm install --frozen-lockfile
-          pnpm exec playwright install --with-deps
       - run: ./tests/verify.sh contract
-      - run: ./tests/verify.sh frontend
+      - name: Check frontend
+        working-directory: frontend
+        run: |
+          pnpm exec biome check .
+          pnpm test:coverage
+          pnpm build
+          pnpm audit
 
   container:
     name: Docker build and smoke test

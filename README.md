@@ -17,16 +17,11 @@
   <img src="https://img.shields.io/badge/built%20with-React%20%C2%B7%20TypeScript%20%C2%B7%20Vite-6850d8?style=flat-square&labelColor=14161b" alt="Built with React · TypeScript · Vite">
 </p>
 
-# Bussola 🧭
+# Bussola
 
-Bussola is a self-hosted block explorer for Algorand MainNet and TestNet.
-Follow live chain activity, inspect transactions and atomic groups, or explore
-an account’s holdings, transaction history, and created assets and applications.
+**Bussola, clean, cross-platform database client**
 
-The Go server serves the React frontend and a versioned HTTP API. By default,
-it reads ledger data from Nodely’s public Algod and Indexer endpoints and
-resolves `.algo` names through NFD. You need internet access to those services,
-but you can run Bussola without a local node or database.
+**Bussola** is a self-hosted block explorer for Algorand MainNet and TestNet. Follow live chain activity, inspect transactions and atomic groups, or explore an account’s holdings, transaction history, and created assets and applications.
 
 ## Quick start with Docker Compose
 

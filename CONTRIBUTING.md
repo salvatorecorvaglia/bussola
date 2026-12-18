@@ -1,4 +1,4 @@
-# Contributing to Bussola
+# Contributing to Bussola 🧭
 
 Thanks for helping improve Bussola! Bug reports, documentation fixes, tests,
 and code changes are all welcome.

@@ -87,6 +87,9 @@ header select {
 	padding: var(--space-control) var(--space-lg);
 }
 .logo {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.25em;
 	font-size: var(--font-logo);
 	font-weight: 650;
 	letter-spacing: -1px;

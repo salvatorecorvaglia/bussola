@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
+import logo from "../../../resources/bussola.svg?no-inline";
 import { networks, networkValues } from "../api/generated.ts";
 import { useData } from "../api/useData.ts";
 import { DataState } from "../components/ui/DataState.tsx";
@@ -55,6 +56,7 @@ export function App() {
 					<header>
 						{kind ? (
 							<Link className="logo" to={`/${net}`}>
+								<img src={logo} alt="" width="32" height="32" />
 								Bussola
 							</Link>
 						) : (

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
+import logo from "../../../../resources/bussola.svg?no-inline";
 import * as api from "../../api/generated.ts";
 import { useData } from "../../api/useData.ts";
 import { preference } from "../../app/preferences.ts";
@@ -30,18 +31,7 @@ export function Home({ network }: { network: api.Network }) {
 			<div className="hero">
 				<h1 aria-label="Bussola">
 					Buss
-					<svg viewBox="0 0 64 64" aria-hidden="true">
-						<circle
-							cx="32"
-							cy="32"
-							r="26"
-							fill="none"
-							stroke="var(--accent)"
-							strokeWidth="9"
-						/>
-						<path fill="var(--needle)" d="M46 15 37 36 27 28Z" />
-						<path fill="var(--compass)" d="M18 49 27 28 37 36Z" />
-					</svg>
+					<img src={logo} alt="" />
 					la
 				</h1>
 				<Search network={network} home />

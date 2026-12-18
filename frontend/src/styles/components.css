@@ -22,7 +22,7 @@ p a,
 	color: var(--brand);
 	margin-bottom: var(--space-hero);
 }
-.hero h1 svg {
+.hero h1 img {
 	display: inline-block;
 	width: 0.58em;
 	margin: 0 0.015em 0 0.05em;

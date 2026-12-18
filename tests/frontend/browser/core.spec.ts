@@ -35,7 +35,7 @@ test("pause freezes polling until manual refresh", async ({ page }) => {
 		}),
 	);
 	await page.goto("/?network=mainnet");
-	await expect(page.getByText(/^Updated/)).toBeVisible();
+	await expect(page.locator(".metrics a")).toHaveText("1");
 	await page.getByLabel("Auto-refresh").click();
 	await expect(page.getByText("Paused")).toBeVisible();
 	await page.getByLabel("Refresh activity").click();
@@ -308,11 +308,110 @@ test("creation links and network switching preserve the resource", async ({
 		}),
 	);
 	await page.goto(`/tx/${id}?network=mainnet`);
+	const fields = page.getByText("Fields", { exact: true });
+	await expect(fields).toBeVisible();
+	await expect(page.getByText("application id", { exact: true })).toBeHidden();
+	await fields.click();
 	await expect(page.getByText("application id", { exact: true })).toBeVisible();
 	await expect(page.locator('a[href^="/app/0?"]')).toHaveCount(0);
 	await page.getByRole("link", { name: "101", exact: true }).click();
 	await expect(page).toHaveURL(/app\/101\?network=mainnet$/);
-	await page.getByLabel("Network", { exact: true }).selectOption("testnet");
+	const selector = page.getByRole("combobox", { name: "Network" });
+	await selector.click();
+	await expect(page.getByRole("option", { name: "MainNet" })).toBeVisible();
+	await page.keyboard.press("Escape");
+	await expect(selector).toBeFocused();
+	await selector.press("Enter");
+	await page.getByRole("option", { name: "TestNet" }).click();
 	await expect(page).toHaveURL(/app\/101\?network=testnet$/);
+	await fields.click();
 	await expect(page.getByText("creator", { exact: true })).toBeVisible();
+});
+
+test("dashboard expands blocks, updates the round and remembers theme", async ({
+	page,
+}) => {
+	await page.addInitScript(() => localStorage.setItem("live", "false"));
+	let round = 54291823;
+	await page.route("**/dashboard?*", (r) => {
+		round++;
+		return r.fulfill({
+			json: {
+				round: String(round),
+				seconds: 2.81,
+				tps: 32.48,
+				stake: "2140000000000000",
+				blocks: Array.from({ length: 6 }, (_, i) => ({
+					round: String(round - i),
+					timestamp: "1700000000",
+					count: "32",
+				})),
+				transactions: Array.from({ length: 5 }, (_, i) => ({
+					id: "B".repeat(51) + String.fromCharCode(65 + i),
+					sender: "A".repeat(58),
+					"tx-type": ["pay", "axfer", "appl"][i % 3],
+					"confirmed-round": String(round),
+				})),
+			},
+		});
+	});
+	await page.goto("/?network=mainnet");
+	await expect(page.locator(".block-line")).toHaveCount(5);
+	await expect(page.locator(".metrics svg")).toHaveCount(0);
+	await page.getByLabel("Refresh activity").click();
+	await expect(page.locator(".metrics a")).toHaveText("54,291,825");
+	await expect(page.locator(".metrics svg")).toHaveCount(0);
+	await page.getByRole("button", { name: /View all/ }).click();
+	await expect(page.locator(".block-line")).toHaveCount(6);
+	await page.getByLabel("Light theme").click();
+	await page.reload();
+	await expect(page.getByLabel("Light theme")).toHaveAttribute(
+		"aria-pressed",
+		"true",
+	);
+});
+
+test("dashboard loading respects reduced motion and retains data during refresh", async ({
+	page,
+}) => {
+	await page.emulateMedia({ reducedMotion: "reduce" });
+	await page.addInitScript(() => localStorage.setItem("live", "false"));
+	let round = 0;
+	const release: Array<() => void> = [];
+	const responses = Array.from(
+		{ length: 2 },
+		() => new Promise<void>((resolve) => release.push(resolve)),
+	);
+	await page.route("**/dashboard?*", async (r) => {
+		await responses[round];
+		await r.fulfill({
+			json: {
+				round: String(++round),
+				stake: null,
+				blocks: [],
+				transactions: [],
+			},
+		});
+	});
+	await page.goto("/?network=mainnet");
+	await expect(page.locator(".loading .placeholder")).toHaveCount(6);
+	expect(
+		await page
+			.locator(".placeholder")
+			.first()
+			.evaluate((el) => getComputedStyle(el, "::before").animationName),
+	).toBe("none");
+	release[0]();
+	await expect(page.locator(".metrics a")).toHaveText("1");
+	const request = page.waitForRequest("**/dashboard?*");
+	await page.getByLabel("Refresh activity").click();
+	await request;
+	await expect(page.getByLabel("Refresh activity")).toHaveAttribute(
+		"aria-busy",
+		"true",
+	);
+	await expect(page.locator(".metrics a")).toHaveText("1");
+	await expect(page.locator(".loading")).toHaveCount(0);
+	release[1]();
+	await expect(page.locator(".metrics a")).toHaveText("2");
 });

@@ -5,50 +5,6 @@ p a,
 	text-decoration: underline;
 	text-underline-offset: 0.18em;
 }
-.hero {
-	min-height: clamp(360px, 55svh, 570px);
-	padding: var(--space-hero-top) 0;
-	display: flex;
-	flex-direction: column;
-	justify-content: center;
-	align-items: center;
-	text-align: center;
-}
-.hero h1 {
-	font-size: var(--font-brand);
-	line-height: 1;
-	font-weight: 600;
-	letter-spacing: -0.07em;
-	color: var(--brand);
-	margin-bottom: var(--space-hero);
-}
-.hero h1 img {
-	display: inline-block;
-	width: 0.58em;
-	margin: 0 0.015em 0 0.05em;
-	vertical-align: -0.018em;
-}
-.hero form {
-	width: min(100%, 630px);
-}
-.hero nav {
-	justify-content: center;
-}
-.hint {
-	font-size: var(--caption);
-	color: var(--hint);
-	margin: var(--space-lg) 0 var(--space-hint);
-}
-.actions {
-	display: flex;
-	justify-content: center;
-	gap: var(--gap);
-}
-
-#activity {
-	scroll-margin: var(--space-xxl);
-	margin: var(--space-md) 0;
-}
 .search {
 	border: 1px solid var(--search-border);
 	background: var(--search-surface);
@@ -79,12 +35,6 @@ kbd {
 	border: 1px solid var(--key-border);
 	padding: var(--space-xxs) var(--space-tight);
 	border-radius: var(--radius);
-}
-.actions button {
-	font-size: var(--font-label);
-	border: 1px solid transparent;
-	padding: var(--space-button) var(--space-lg);
-	border-radius: var(--radius-button);
 }
 section,
 details {
@@ -166,15 +116,8 @@ summary {
 	main {
 		padding: var(--space-row);
 	}
-	.hero {
-		min-height: auto;
-		padding: var(--space-mobile-hero) 0 var(--space-page);
-	}
 	kbd {
 		display: none;
-	}
-	.actions button {
-		padding: var(--space-button) var(--space-compact);
 	}
 	dl > div {
 		display: block;
@@ -199,31 +142,12 @@ button[aria-pressed="true"] {
 	outline: 2px solid var(--accent-light);
 }
 @media (max-width: 480px) {
-	.block-line,
-	.actions {
-		flex-wrap: wrap;
-	}
-	.block-line span:first-child {
-		overflow-wrap: anywhere;
-	}
-	.block-line time {
-		margin-left: auto;
-	}
-	.activity-head {
-		padding: var(--space-sm) 0;
-	}
-	.controls button {
-		padding-inline: var(--space-tight);
-	}
 	.hash {
 		white-space: normal;
 		overflow-wrap: anywhere;
 	}
 	.search {
 		padding-inline: var(--space-md);
-	}
-	.switcher {
-		margin-top: var(--space-xl);
 	}
 }
 @media (prefers-reduced-motion: reduce) {
@@ -293,4 +217,132 @@ dd {
 }
 details details details {
 	padding-inline: var(--space-xs);
+}
+.lucide {
+	flex-shrink: 0;
+	stroke-width: 1.75;
+}
+.record-title .lucide:not(button *) {
+	color: var(--interactive);
+}
+.hash button,
+.feed-head button,
+header .theme {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	vertical-align: middle;
+	gap: 6px;
+}
+.hash button:hover {
+	background: var(--row-hover);
+	color: var(--interactive);
+}
+.hash button:has(.lucide-check) {
+	color: var(--success);
+}
+.hash,
+pre,
+kbd {
+	font-variant-ligatures: none;
+}
+kbd {
+	font-family: var(--code);
+}
+.empty-feed {
+	padding: 24px 0;
+}
+.loading {
+	margin: 16px 0;
+}
+.placeholder {
+	border: 1px solid var(--line);
+	border-radius: 12px;
+	padding: 20px;
+	background: var(--surface);
+}
+.placeholder::before,
+.placeholder::after {
+	content: "";
+	display: block;
+	border-radius: 5px;
+	background: var(--line);
+}
+.placeholder::before {
+	width: 36%;
+	height: 14px;
+	margin-bottom: 20px;
+}
+.placeholder::after {
+	height: 110px;
+	background: repeating-linear-gradient(
+		var(--line) 0 12px,
+		transparent 12px 32px
+	);
+	width: 85%;
+}
+.loading .metrics .placeholder {
+	padding: clamp(10px, 1.5vw, 20px);
+}
+.loading .metrics .placeholder::after {
+	width: 70%;
+	height: 30px;
+	background: var(--line);
+}
+.loading .feeds .placeholder::after {
+	height: 300px;
+	background-size: 100% 64px;
+}
+@media (prefers-reduced-motion: no-preference) {
+	button,
+	a,
+	select,
+	.search,
+	tr,
+	.events li {
+		transition:
+			background-color 0.15s,
+			color 0.15s,
+			border-color 0.15s;
+	}
+	button:active:not(:disabled) {
+		transform: translateY(1px);
+	}
+	.record-overview,
+	.record-fields,
+	.activity .feeds,
+	.activity .metrics {
+		animation: appear 0.24s ease-out;
+	}
+	.placeholder::before,
+	.placeholder::after {
+		animation: pulse 1.3s ease-in-out infinite alternate;
+	}
+	.feed-head button svg {
+		transition: transform 0.15s;
+	}
+	.controls button[aria-busy="true"] svg {
+		animation: rotate-icon 1s linear infinite;
+	}
+	.feed-head button:hover .lucide-arrow-right {
+		transform: translateX(2px);
+	}
+}
+@keyframes pulse {
+	from {
+		opacity: 0.45;
+	}
+	to {
+		opacity: 1;
+	}
+}
+@keyframes appear {
+	from {
+		transform: translateY(4px);
+	}
+}
+@keyframes rotate-icon {
+	to {
+		transform: rotate(360deg);
+	}
 }

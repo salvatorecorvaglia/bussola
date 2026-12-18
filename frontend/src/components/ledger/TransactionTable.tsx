@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import type { Transaction } from "../../api/generated.ts";
 import { resourcePath } from "../../app/routes.tsx";
-import { Badge, Button, EmptyState } from "../../components/ui/Controls.tsx";
+import { Button, EmptyState } from "../../components/ui/Controls.tsx";
 import { amount } from "../../utils/format.ts";
 import { operation, resource } from "../../utils/operations.ts";
 import { LedgerReference } from "./Reference.tsx";
@@ -45,7 +45,9 @@ export function TransactionTable({ rows = [] }: { rows?: Transaction[] }) {
 									/>
 								</td>
 								<td>
-									<Badge>{operation(t)}</Badge>
+									<span className="operation" data-type={t["tx-type"]}>
+										{operation(t)}
+									</span>
 								</td>
 								<td>
 									<LedgerReference

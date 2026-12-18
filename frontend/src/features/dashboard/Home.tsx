@@ -1,14 +1,13 @@
+import { RefreshCw } from "lucide-react";
 import { useState } from "react";
-import { Link } from "react-router-dom";
-import logo from "../../../../resources/bussola.svg?no-inline";
 import * as api from "../../api/generated.ts";
 import { useData } from "../../api/useData.ts";
 import { preference } from "../../app/preferences.ts";
-import { resourcePath } from "../../app/routes.tsx";
 import { Button, Notice } from "../../components/ui/Controls.tsx";
-import { amount } from "../../utils/format.ts";
+import { Loading } from "../../components/ui/DataState.tsx";
 import { Search } from "../search/Search.tsx";
 import { ActivityFeed } from "./ActivityFeed.tsx";
+import { Metrics } from "./Metrics.tsx";
 
 export function Home({ network }: { network: api.Network }) {
 	const [live, setLive] = useState(() => preference("live") !== "false");
@@ -24,24 +23,26 @@ export function Home({ network }: { network: api.Network }) {
 		live ? api.dashboardStream({ network, view: "compact" }) : undefined,
 		!live,
 	);
-	const timestamp = dashboard.asOf ? new Date(dashboard.asOf) : updated;
 	const statusLabel = !live ? "Paused" : mode;
 	return (
 		<>
-			<div className="hero">
-				<h1 aria-label="Bussola">
-					Buss
-					<img src={logo} alt="" />
-					la
+			<div className="hero" id="overview">
+				<h1>
+					Explore Algorand<span>.</span>
 				</h1>
 				<Search network={network} home />
 			</div>
 			<div className="activity">
 				<div className="activity-head">
 					<h2 id="activity" tabIndex={-1}>
-						Chain activity
+						Network overview
 					</h2>
-					<div className="controls">
+					<div
+						className="controls"
+						data-healthy={
+							!!updated && !error && !dashboard.degraded && state !== "stale"
+						}
+					>
 						<Button
 							type="button"
 							aria-label={`Auto-refresh · ${statusLabel}`}
@@ -57,90 +58,48 @@ export function Home({ network }: { network: api.Network }) {
 							type="button"
 							aria-label="Refresh activity"
 							title="Refresh activity"
+							aria-busy={state === "refreshing"}
 							onClick={reload}
 						>
-							<svg
-								width="17"
-								height="17"
-								viewBox="0 0 24 24"
-								fill="none"
-								stroke="currentColor"
-								strokeWidth="1.8"
-								strokeLinecap="round"
-								strokeLinejoin="round"
-								aria-hidden="true"
-							>
-								<path d="M20 5v6h-6M20 11a8 8 0 1 0-1.6 6" />
-							</svg>
+							<RefreshCw size={17} />
 						</Button>
 					</div>
 				</div>
-				{updated && (
-					<small>
-						Updated{" "}
-						{timestamp && Number.isFinite(timestamp.getTime()) ? (
-							<time title={timestamp.toISOString()}>
-								{timestamp.toISOString().slice(11, 19)} UTC
-							</time>
-						) : (
-							"—"
-						)}
-					</small>
-				)}
-				{(error ||
-					dashboard.warning ||
-					(dashboard.warnings?.length ?? 0) > 0) && (
-					<Notice tone="warning">
-						{[error, ...(dashboard.warnings ?? [dashboard.warning])]
-							.filter(Boolean)
-							.join(" · ")}
-					</Notice>
-				)}
-				<small role="status">
-					{state === "stale"
-						? "Stale"
-						: error
-							? "Unavailable"
-							: dashboard.degraded || dashboard.warning
-								? "Partial data"
-								: state === "refreshing"
-									? "Refreshing"
-									: updated
-										? "Snapshot received"
-										: "Waiting"}
-				</small>
-				<div className="snapshot">
-					<span>Latest round</span>
-					{dashboard.round ? (
-						<Link to={resourcePath("block", dashboard.round, network)}>
-							{amount(dashboard.round, 0)}
-						</Link>
-					) : (
-						"—"
+				<div className="freshness">
+					{(error ||
+						dashboard.warning ||
+						(dashboard.warnings?.length ?? 0) > 0) && (
+						<Notice tone="warning">
+							{[error, ...(dashboard.warnings ?? [dashboard.warning])]
+								.filter(Boolean)
+								.join(" · ")}
+						</Notice>
 					)}
+					<small
+						role="status"
+						className={state === "refreshing" ? "sr-only" : undefined}
+					>
+						{state === "stale"
+							? "Stale"
+							: error
+								? "Unavailable"
+								: dashboard.degraded || dashboard.warning
+									? "Partial data"
+									: state === "refreshing"
+										? "Refreshing"
+										: updated
+											? null
+											: "Waiting"}
+					</small>
 				</div>
-				<ul className="facts">
-					<li title="Average over 20 blocks">
-						<span>
-							{dashboard.seconds == null ? "—" : dashboard.seconds.toFixed(2)} s
-						</span>{" "}
-						per block
-					</li>
-					<li title="Estimated over 20 blocks">
-						<span>
-							{dashboard.tps == null ? "—" : dashboard.tps.toFixed(2)}
-						</span>{" "}
-						txns/s
-					</li>
-					<li>
-						<span>
-							{dashboard.stake ? amount(dashboard.stake).split(".")[0] : "—"}{" "}
-							ALGO
-						</span>{" "}
-						online
-					</li>
-				</ul>
-				<ActivityFeed data={dashboard} network={network} />
+				{state === "loading" ? (
+					<Loading dashboard />
+				) : (
+					<>
+						<Metrics data={dashboard} network={network} />
+						<ActivityFeed data={dashboard} network={network} />
+					</>
+				)}
 			</div>
 		</>
 	);

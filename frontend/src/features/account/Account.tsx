@@ -49,7 +49,7 @@ function Collection({
 					rows={"transactions" in d ? (d.transactions ?? []) : []}
 				/>
 			) : (
-				<section>
+				<section className="holdings">
 					{rows.map((a) => {
 						const app = "id" in a;
 						const key = app ? a.id : "index" in a ? a.index : a["asset-id"];
@@ -110,25 +110,27 @@ function History({
 	const repeated = !!d["next-token"] && cursors.includes(d["next-token"]);
 	return (
 		<>
-			<small role="status">Page {cursors.length + 1}</small>
 			<Collection d={d} id={id} tab={tab} network={network} />
-			<Button
-				type="button"
-				disabled={state === "refreshing" || !cursors.length}
-				onClick={() => onPage(cursors.slice(0, -1))}
-			>
-				Previous
-			</Button>
-			<Button
-				type="button"
-				disabled={state === "refreshing" || !d["next-token"] || repeated}
-				onClick={() => {
-					const next = d["next-token"];
-					if (next && !repeated) onPage([...cursors, next]);
-				}}
-			>
-				Next
-			</Button>
+			<nav aria-label="Account pages">
+				<span role="status">Page {cursors.length + 1}</span>
+				<Button
+					type="button"
+					disabled={state === "refreshing" || !cursors.length}
+					onClick={() => onPage(cursors.slice(0, -1))}
+				>
+					Previous
+				</Button>
+				<Button
+					type="button"
+					disabled={state === "refreshing" || !d["next-token"] || repeated}
+					onClick={() => {
+						const next = d["next-token"];
+						if (next && !repeated) onPage([...cursors, next]);
+					}}
+				>
+					Next
+				</Button>
+			</nav>
 			{repeated && (
 				<p role="alert">
 					Repeated page token.{" "}

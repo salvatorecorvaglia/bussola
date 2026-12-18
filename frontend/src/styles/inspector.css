@@ -30,3 +30,195 @@ dd .hash a {
 		background: var(--row-hover);
 	}
 }
+main:has(.inspector) {
+	padding-top: 0;
+}
+.inspector .search {
+	margin: 22px 0;
+	height: 50px;
+}
+:where(.inspector) .search button {
+	padding: 4px 10px;
+}
+.record-title {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	flex-wrap: wrap;
+	font-size: clamp(28px, 3vw, 40px);
+	color: var(--text);
+	line-height: 1.2;
+}
+.record-title .hash {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	flex-wrap: wrap;
+	color: var(--muted);
+	background: var(--surface);
+	border: 1px solid var(--line);
+	border-radius: 8px;
+	padding-left: 12px;
+	font-size: 14px;
+}
+.record-overview {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+	gap: 16px;
+	margin-bottom: 20px;
+}
+.record-overview li {
+	padding: 18px 22px;
+	border-radius: 12px;
+	border: 1px solid var(--line);
+	background: var(--surface);
+	font-size: 14px;
+	min-width: 0;
+}
+.record-overview li:first-child {
+	background: linear-gradient(
+		120deg,
+		color-mix(in srgb, var(--needle) 9%, var(--surface)),
+		var(--surface) 80%
+	);
+}
+.record-overview strong {
+	display: block;
+	font-size: clamp(19px, 2vw, 26px);
+	font-variant-numeric: tabular-nums;
+	overflow-wrap: anywhere;
+	line-height: 1.35;
+	margin-top: 6px;
+}
+.record-overview strong span {
+	font-size: 0.65em;
+	letter-spacing: 0;
+	color: var(--muted);
+}
+.inspector h2 {
+	color: var(--text);
+	font-size: 20px;
+	margin: 0 0 12px;
+	letter-spacing: -0.03em;
+}
+.record-fields {
+	margin-bottom: 24px;
+}
+.record-fields > h2 {
+	border-bottom: 1px solid var(--line);
+	padding-bottom: 14px;
+}
+.record-fields dt {
+	font-size: 14px;
+	padding-block: 4px;
+}
+.record-fields dt::first-letter,
+.inspector nav button::first-letter {
+	text-transform: uppercase;
+}
+.record-fields dl > div {
+	align-items: baseline;
+	padding: 10px 0;
+}
+.record-fields dl > div:last-child,
+.holdings p:last-child {
+	border-bottom: none;
+}
+.inspector details {
+	background: var(--canvas);
+	padding: 10px 16px;
+	margin: 0;
+}
+.inspector details :where(details) {
+	margin-top: 10px;
+}
+.inspector > details {
+	background: var(--surface);
+	margin-top: 24px;
+}
+.inspector summary {
+	color: var(--text);
+}
+.inspector summary::marker {
+	color: var(--interactive);
+}
+.inspector pre {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	padding: 16px;
+	background: var(--canvas);
+	border-radius: 8px;
+}
+.inspector nav[aria-label="Adjacent blocks"] a {
+	padding: 6px 14px;
+	border: 1px solid var(--line);
+	border-radius: 8px;
+	background: var(--surface);
+}
+nav[aria-label="Account history"] {
+	border-bottom: 1px solid var(--line);
+	padding-bottom: 8px;
+	gap: 6px;
+}
+nav[aria-label="Account history"] button {
+	background: transparent;
+	border: 0;
+	border-bottom: 2px solid transparent;
+	border-radius: 0;
+	color: var(--muted);
+}
+nav[aria-label="Account history"] button[aria-pressed="true"] {
+	color: var(--text);
+	border-color: var(--interactive);
+}
+nav[aria-label="Account history"] button:hover {
+	background: var(--row-hover);
+}
+nav[aria-label="Account history"] select {
+	margin-left: auto;
+}
+nav[aria-label="Account pages"] span {
+	margin-right: auto;
+}
+.inspector th {
+	font: 500 13px var(--sans);
+	letter-spacing: 0;
+	text-transform: none;
+	background: var(--control);
+}
+.inspector td {
+	white-space: normal;
+	overflow-wrap: anywhere;
+}
+.inspector td .hash {
+	white-space: normal;
+}
+.inspector td .operation {
+	font-family: var(--sans);
+}
+.inspector td .hash a {
+	color: var(--text);
+}
+@media (max-width: 850px) {
+	.record-overview {
+		gap: 8px;
+	}
+	.record-overview li {
+		padding: 12px 16px;
+	}
+	.inspector details {
+		padding: 6px;
+	}
+	.inspector details details details details {
+		padding-inline: 0;
+	}
+	nav[aria-label="Account history"] select {
+		margin-left: 0;
+	}
+	.inspector .search {
+		gap: 6px;
+	}
+	.inspector .search input {
+		font-size: 16px;
+	}
+}

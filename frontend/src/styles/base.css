@@ -18,9 +18,7 @@ nav,
 }
 h3,
 th {
-	font:
-		600 var(--font-fine) ui-monospace,
-		monospace;
+	font: 600 var(--font-fine) var(--code);
 	text-transform: uppercase;
 	letter-spacing: 1px;
 	color: var(--column-label);
@@ -81,10 +79,6 @@ summary {
 }
 button:disabled {
 	opacity: 0.45;
-}
-header select {
-	border-radius: var(--radius-pill);
-	padding: var(--space-control) var(--space-lg);
 }
 .logo {
 	display: inline-flex;

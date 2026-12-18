@@ -1,4 +1,6 @@
-import { useEffect } from "react";
+import * as Select from "@radix-ui/react-select";
+import { Check, ChevronDown, Moon, Sun } from "lucide-react";
+import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import logo from "../../../resources/bussola.svg?no-inline";
 import { networks, networkValues } from "../api/generated.ts";
@@ -10,6 +12,7 @@ import { ErrorBoundary } from "./ErrorBoundary.tsx";
 import { preference } from "./preferences.ts";
 import { route } from "./routes.tsx";
 export function App() {
+	const [light, setLight] = useState(() => preference("theme") === "light");
 	const { data, error, reload, state } = useData(networks());
 	const enabled = networkValues.filter((n) => data.networks?.includes(n));
 	const { pathname, search } = useLocation(),
@@ -50,37 +53,75 @@ export function App() {
 			/>
 		);
 	return (
-		<div>
+		<div className={light ? "light" : undefined}>
 			<ErrorBoundary key={pathname + net}>
 				<main>
 					<header>
-						{kind ? (
-							<Link className="logo" to={`/${net}`}>
-								<img src={logo} alt="" width="32" height="32" />
-								Bussola
-							</Link>
-						) : (
-							<span>Algorand explorer</span>
+						<Link className="logo" to={`/${net}`}>
+							<img src={logo} alt="" width="32" height="32" />
+							Bussola
+						</Link>
+						{page === "home" && (
+							<nav aria-label="Explorer">
+								<a href="#overview">Overview</a>
+								<a href="#blocks">Blocks</a>
+								<a href="#transactions">Transactions</a>
+							</nav>
 						)}
-						<select
-							aria-label="Network"
+						<Select.Root
 							value={network}
-							onChange={(e) => {
-								preference("network", e.target.value);
+							onValueChange={(value) => {
+								preference("network", value);
 								// The browser URL can advance before React commits the next route.
 								const destination = new URL(window.location.href);
-								destination.searchParams.set("network", e.target.value);
+								destination.searchParams.set("network", value);
 								go(
 									destination.pathname + destination.search + destination.hash,
 								);
 							}}
 						>
-							{enabled.map((n) => (
-								<option key={n} value={n.toLowerCase()}>
-									{n[0].toUpperCase() + n.slice(1)}
-								</option>
-							))}
-						</select>{" "}
+							<Select.Trigger className="network-trigger" aria-label="Network">
+								<Select.Value />
+								<Select.Icon asChild>
+									<ChevronDown size={16} />
+								</Select.Icon>
+							</Select.Trigger>
+							<Select.Content
+								className="network-menu"
+								position="popper"
+								sideOffset={7}
+								align="end"
+								collisionPadding={10}
+							>
+								<Select.Viewport>
+									{enabled.map((n) => (
+										<Select.Item key={n} value={n} className="network-option">
+											<Select.ItemText>
+												<span className="network-name" data-network={n}>
+													{n === "mainnet" ? "MainNet" : "TestNet"}
+												</span>
+											</Select.ItemText>
+											<Select.ItemIndicator>
+												<Check size={16} />
+											</Select.ItemIndicator>
+										</Select.Item>
+									))}
+								</Select.Viewport>
+							</Select.Content>
+						</Select.Root>
+
+						<button
+							type="button"
+							className="theme"
+							aria-label="Light theme"
+							aria-pressed={light}
+							onClick={() => {
+								preference("theme", light ? "dark" : "light");
+								setLight(!light);
+							}}
+						>
+							{light ? <Moon size={21} /> : <Sun size={21} />}
+						</button>
 					</header>
 					{page === "home" ? (
 						<Home network={network} />

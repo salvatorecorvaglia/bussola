@@ -1,3 +1,4 @@
+import { Search as SearchIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { type Network, resolve } from "../../api/generated.ts";
@@ -73,23 +74,16 @@ export function Search({
 			}}
 		>
 			<div className="search">
-				<svg
-					width="21"
-					height="21"
-					viewBox="0 0 24 24"
-					fill="none"
-					stroke="currentColor"
-					strokeWidth="2"
-					aria-hidden="true"
-				>
-					<circle cx="10" cy="10" r="7" />
-					<path d="m15 15 6 6" />
-				</svg>
+				<SearchIcon size={21} />
 				<input
 					ref={input}
 					aria-label="Search Algorand"
 					aria-keyshortcuts="Control+k Meta+k"
-					placeholder="Search Algorand"
+					placeholder={
+						home
+							? "Search address, transaction ID, block, asset, app or .algo"
+							: "Search Algorand"
+					}
 					value={query}
 					onChange={(e) => {
 						pending.current?.abort();
@@ -99,7 +93,11 @@ export function Search({
 					}}
 				/>
 				{home ? (
-					<kbd>{navigator.platform.includes("Mac") ? "⌘ K" : "Ctrl K"}</kbd>
+					query ? (
+						<Button type="submit">Search</Button>
+					) : (
+						<kbd>{navigator.platform.includes("Mac") ? "⌘ K" : "Ctrl K"}</kbd>
+					)
 				) : (
 					<Button type="submit">
 						Search <kbd>Ctrl/⌘ K</kbd>
@@ -136,26 +134,6 @@ export function Search({
 			)}
 			{resolving && <small role="status">Resolving name…</small>}
 			{error && <small role="alert">{error}</small>}
-			{home && (
-				<>
-					<div className="hint">
-						Transaction ID, address, block, asset, app or .algo name
-					</div>
-					<div className="actions">
-						<Button type="submit">Search Algorand</Button>
-						<Button
-							type="button"
-							onClick={() => {
-								const heading = document.getElementById("activity");
-								heading?.focus({ preventScroll: true });
-								heading?.scrollIntoView({ block: "start" });
-							}}
-						>
-							Chain activity
-						</Button>
-					</div>
-				</>
-			)}
 		</form>
 	);
 }

@@ -1,3 +1,4 @@
+import { ArrowRight, Box, ChevronUp } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import type * as api from "../../api/generated.ts";
@@ -17,7 +18,9 @@ function TransactionLabel({
 	const ref = resource(transaction);
 	return (
 		<span>
-			{operation(transaction)}{" "}
+			<span className="operation" data-type={transaction["tx-type"]}>
+				{operation(transaction)}
+			</span>{" "}
 			{ref?.id && BigInt(ref.id) > 0n && (
 				<Link to={resourcePath(ref.kind, ref.id, network)}>
 					{ref.label} #{ref.id}
@@ -33,30 +36,49 @@ export function ActivityFeed({
 	data: Partial<api.Dashboard>;
 	network: api.Network;
 }) {
-	const [blocks, setBlocks] = useState(true);
-	const rows = (blocks ? data.blocks : data.transactions) ?? [];
-	const peak = Math.max(
-		1,
-		...(data.blocks ?? []).map((b) => Number(b.count ?? 0)),
-	);
 	return (
-		<>
-			<nav className="switcher" aria-label="Activity feed">
-				<Button
-					type="button"
-					aria-pressed={blocks}
-					onClick={() => setBlocks(true)}
-				>
-					Blocks
-				</Button>
-				<Button
-					type="button"
-					aria-pressed={!blocks}
-					onClick={() => setBlocks(false)}
-				>
-					Transactions
-				</Button>
-			</nav>
+		<div className="feeds">
+			{(["blocks", "transactions"] as const).map((kind) => (
+				<Feed key={kind} kind={kind} data={data} network={network} />
+			))}
+		</div>
+	);
+}
+function Feed({
+	kind,
+	data,
+	network,
+}: {
+	kind: "blocks" | "transactions";
+	data: Partial<api.Dashboard>;
+	network: api.Network;
+}) {
+	const [expanded, setExpanded] = useState(false);
+	const blocks = kind === "blocks";
+	const rows = data[kind] ?? [];
+	const label = blocks ? "Latest blocks" : "Latest transactions";
+	return (
+		<section id={kind}>
+			<div className="feed-head">
+				<h2>{label}</h2>
+				{rows.length > 5 && (
+					<Button
+						type="button"
+						aria-expanded={expanded}
+						onClick={() => setExpanded(!expanded)}
+					>
+						{expanded ? (
+							<>
+								Show less <ChevronUp size={16} />
+							</>
+						) : (
+							<>
+								View all <ArrowRight size={16} />
+							</>
+						)}
+					</Button>
+				)}
+			</div>
 			{!rows.length && (
 				<EmptyState>
 					{data.round == null
@@ -66,18 +88,15 @@ export function ActivityFeed({
 			)}
 			{blocks && <small>Total transactions include inner transactions.</small>}
 			<ol className="events">
-				{rows.map((t) =>
+				{rows.slice(0, expanded ? undefined : 5).map((t) =>
 					"round" in t ? (
 						<li key={t.round}>
 							<Link
 								className="block-line"
 								to={resourcePath("block", t.round, network)}
 							>
-								<span>#{amount(t.round, 0)}</span>
-								<span className="volume" aria-hidden="true">
-									<i
-										style={{ width: `${(100 * Number(t.count ?? 0)) / peak}%` }}
-									/>
+								<span>
+									<Box size={17} />#{amount(t.round, 0)}
 								</span>
 								<span>{t.count ?? "—"} total</span>
 								<time
@@ -111,6 +130,6 @@ export function ActivityFeed({
 					),
 				)}
 			</ol>
-		</>
+		</section>
 	);
 }

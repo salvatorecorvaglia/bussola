@@ -133,3 +133,28 @@ test("deep transaction trees and long extension fields fit narrow screens", asyn
 		).toBe(true);
 	}
 });
+
+test("record summaries remain accessible in light mode", async ({ page }) => {
+	await page.addInitScript(() => localStorage.setItem("theme", "light"));
+	for (const [path, label] of [
+		["address/" + address, "Balance"],
+		["tx/" + tx.id, "Fee"],
+		["block/7", "Inner transactions"],
+		["asset/1", "Total supply"],
+		["app/1", "Approval program"],
+	]) {
+		await page.goto("/" + path + "?network=mainnet");
+		await expect(page.locator(".record-overview")).toContainText(label);
+		if (path.startsWith("address"))
+			await expect(page.locator("tbody tr")).toBeVisible();
+		const report = await new AxeBuilder({ page })
+			.withTags(["wcag2a", "wcag2aa", "wcag21aa"])
+			.analyze();
+		expect
+			.soft(
+				report.violations.map((v) => [v.id, v.nodes[0].target]),
+				path,
+			)
+			.toEqual([]);
+	}
+});

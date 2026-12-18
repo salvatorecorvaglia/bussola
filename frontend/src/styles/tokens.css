@@ -1,18 +1,9 @@
 :root {
 	color-scheme: dark;
-	--column-label: #ffd0cc;
-	--header-text: #cfc4c4;
-	--strong-text: #fff6f5;
-	--control-text: #f6e9e8;
 	--brand: #fffafa;
 	--hint: #c1b2b1;
-	--search-border: #614949;
-	--search-surface: #282122;
 	--shadow: #0004;
 	--focus-border: #ff827a;
-	--key-border: #6b5757;
-	--row-hover: #332323;
-	--copy-icon: #d1aaa7;
 	--selected-surface: var(--accent);
 	--activity-muted: #b9aaaa;
 	--section-divider: #ffffff17;
@@ -41,7 +32,6 @@
 	--radius-selected: 7px;
 	--radius-button: 8px;
 	--radius-pill: 24px;
-	--radius-search: 32px;
 	--space-badge: 3px;
 	--space-control: 7px;
 	--space-nav: 15px;
@@ -64,16 +54,10 @@
 	--space-section: 48px;
 	--space-activity: 64px;
 	--space-footer: 80px;
-	--control: #302728;
-	--interactive: var(--accent-light);
 	--warning: var(--alert);
 	--badge-text: #ffbcb7;
 	--badge-surface: #492423;
-	--surface: #201a1b;
-	--muted: #c2b1b1;
-	--text: #f6e9e8;
 	--error: #ff8981;
-	--success: #b6dfba;
 	--space-xs: 4px;
 	--space-sm: 8px;
 	--space-md: 12px;
@@ -84,16 +68,58 @@
 	--radius-lg: 10px;
 	--title: clamp(22px, 4vw, 28px);
 	--caption: 13px;
-	--canvas: #151213;
 	--radius: 6px;
 	--alert: #ffcb88;
 	--accent: #bd1716;
-	--mono: var(--caption) / 1.6 ui-monospace, monospace;
-	--accent-light: #ffa39c;
-	--line: #493536;
+	--sans: "Geist Variable", system-ui, sans-serif;
+	--code: "Geist Mono Variable", ui-monospace, monospace;
+	--mono: var(--caption) / 1.6 var(--code);
 	background: var(--canvas);
 	color: var(--muted);
-	font:
-		15px / 1.6 system-ui,
-		sans-serif;
+	font: 15px / 1.6 var(--sans);
+
+	--canvas: #09090b;
+	--surface: #121214;
+	--line: #303035;
+	--text: #fafafa;
+	--muted: #b0b0bb;
+	--accent-light: #ff756d;
+	--control: #18181b;
+	--row-hover: #1c1c20;
+	--success: #58dbab;
+}
+.light {
+	color-scheme: light;
+	--canvas: #fafafa;
+	--surface: white;
+	--line: #d4d4da;
+	--text: #18181b;
+	--muted: #52525b;
+	--accent-light: #b62121;
+	--control: white;
+	--row-hover: #f2f2f5;
+	--success: #06724a;
+	--error: #ae1616;
+	--alert: #874200;
+	--warning: var(--alert);
+	--badge-text: #942020;
+	--badge-surface: #ffe4e4;
+}
+:root,
+.light {
+	--interactive: var(--accent-light);
+	--strong-text: var(--text);
+	--header-text: var(--text);
+	--control-text: var(--text);
+	--column-label: var(--muted);
+	--copy-icon: var(--muted);
+	--search-border: var(--line);
+	--search-surface: var(--surface);
+	--key-border: var(--line);
+	--radius-search: 12px;
+}
+.light {
+	background: var(--canvas);
+	color: var(--muted);
+	min-height: 100vh;
 }

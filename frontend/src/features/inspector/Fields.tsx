@@ -183,7 +183,7 @@ export function Fields({
 							<dt>{key.replaceAll("-", " ")}</dt>
 							<dd>
 								{typeof value === "object" ? (
-									<details open={depth === 0}>
+									<details>
 										<summary>
 											{Array.isArray(value)
 												? `${value.length} items`

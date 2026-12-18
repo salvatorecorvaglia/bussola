@@ -19,7 +19,7 @@
 
 # Bussola
 
-**Bussola, clean, cross-platform database client**
+**Self-hosted block explorer for Algorand**
 
 **Bussola** is a self-hosted block explorer for Algorand MainNet and TestNet. Follow live chain activity, inspect transactions and atomic groups, or explore an account’s holdings, transaction history, and created assets and applications.
 

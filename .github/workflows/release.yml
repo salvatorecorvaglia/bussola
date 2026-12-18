@@ -41,6 +41,19 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Extract release notes from CHANGELOG.md
+        run: |
+          notes="$RUNNER_TEMP/release-notes.md"
+          awk -v version="${GITHUB_REF_NAME#v}" '
+            /^## / { selected = ($2 == "[" version "]"); next }
+            selected { print }
+          ' CHANGELOG.md > "$notes"
+          if ! grep -q '[^[:space:]]' "$notes"; then
+            printf 'Bussola %s\n' "$GITHUB_REF_NAME" > "$notes"
+          fi
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: bussola-docker
@@ -52,5 +65,5 @@ jobs:
           flags=()
           if [[ "$GITHUB_REF_NAME" == *-* ]]; then flags+=(--prerelease); fi
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
-            --verify-tag --generate-notes --title "Bussola $GITHUB_REF_NAME" \
+            --verify-tag --notes-file "$RUNNER_TEMP/release-notes.md" --title "Bussola $GITHUB_REF_NAME" \
             "${flags[@]}" bussola-linux-amd64.tar.gz SHA256SUMS

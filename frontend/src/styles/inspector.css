@@ -1,0 +1,32 @@
+.important {
+	color: var(--alert);
+	font-weight: 600;
+}
+small:not([role]) {
+	color: inherit;
+}
+details details {
+	border-inline-start: 2px solid var(--accent);
+	margin-top: var(--gap);
+}
+output {
+	display: block;
+	overflow-wrap: anywhere;
+}
+dd .hash a {
+	display: inline-block;
+	min-inline-size: 24px;
+	min-block-size: 24px;
+}
+
+/* Preserve reading width after the first few levels of a nested record. */
+@media (max-width: 850px) {
+	details details details details,
+	details details details details dl > div {
+		padding-inline: 0;
+		border-inline: 0;
+	}
+	details details details details > summary {
+		background: var(--row-hover);
+	}
+}

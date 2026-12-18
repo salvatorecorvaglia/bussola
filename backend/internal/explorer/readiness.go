@@ -6,19 +6,19 @@ import (
 	"time"
 )
 
-func (n Service) Ready(ctx context.Context) (ledger.Record, int) {
+func (service Service) Ready(ctx context.Context) (*Readiness, error) {
 	ctx, cancel := context.WithTimeout(ctx, 4*time.Second)
 	defer cancel()
-	status, c := n.get(ctx, "ALGOD", "/v2/status", 3)
+	status, err := service.get(ctx, algod, "/v2/status", liveTTL)
 	round, valid := ledger.CheckedUint(status["last-round"])
 	catchup, present := ledger.CheckedUint(status["catchup-time"])
-	if c != 200 || !valid || !present || catchup != 0 {
-		return nil, 503
+	if err != nil || !valid || !present || catchup != 0 {
+		return nil, Unavailable
 	}
-	idx, c := n.get(ctx, "INDEXER", "/health", 3)
+	idx, err := service.get(ctx, indexer, "/health", liveTTL)
 	indexed, valid := ledger.CheckedUint(idx["round"])
-	if c != 200 || !valid || idx["is-migrating"] != false || idx["db-available"] != true || round > indexed && round-indexed > 40 {
-		return nil, 503
+	if err != nil || !valid || idx["is-migrating"] != false || idx["db-available"] != true || round > indexed && round-indexed > 40 {
+		return nil, Unavailable
 	}
-	return ledger.Record{"ready": true, "network": n.network}, 200
+	return &Readiness{Ready: true, Network: service.network}, nil
 }

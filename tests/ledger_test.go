@@ -20,14 +20,14 @@ func TestUnsignedAmounts(t *testing.T) {
 }
 
 func TestLedgerTransactionDepth(t *testing.T) {
-	tx := ledger.Record{"sender": strings.Repeat("A", 58), "tx-type": "pay"}
+	tx := ledger.Record{"sender": zeroAddress, "tx-type": "pay"}
 	for depth := 0; depth <= 33; depth++ {
 		tx["id"] = strings.Repeat("A", 52)
 		if ledger.Valid("/v2/transactions?limit=1", ledger.Record{"transactions": []any{tx}}) != (depth <= 32) {
 			t.Fatalf("incorrect depth limit at %d", depth)
 		}
 		delete(tx, "id")
-		tx = ledger.Record{"sender": strings.Repeat("A", 58), "tx-type": "pay", "inner-txns": []any{tx}}
+		tx = ledger.Record{"sender": zeroAddress, "tx-type": "pay", "inner-txns": []any{tx}}
 	}
 }
 

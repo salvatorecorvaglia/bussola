@@ -9,6 +9,6 @@ node ../tests/go-overlay.mjs > "$overlay"
 if [ "$#" -eq 0 ]; then
     node --test ../tests/*.test.mjs
     go vet -overlay="$overlay" ./...
-    set -- -race -coverprofile=../.cache/tests.out
+    set -- -count=1 -race -coverprofile=../.cache/tests.out
 fi
 go test -overlay="$overlay" -coverpkg=./... "$@" .

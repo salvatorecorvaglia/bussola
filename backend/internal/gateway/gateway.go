@@ -117,8 +117,22 @@ func (g *Gateway) fetch(ctx context.Context, kind, u, token string) ([]byte, int
 	default:
 		return nil, 502, 0
 	}
-	b, err := io.ReadAll(io.LimitReader(res.Body, (16<<20)+1))
-	if err != nil || len(b) > 16<<20 {
+	const limit = 16 << 20
+	if res.ContentLength > limit {
+		return nil, 502, 0
+	}
+	reader := io.LimitReader(res.Body, limit+1)
+	var b []byte
+	if res.ContentLength <= bytes.MinRead {
+		b, err = io.ReadAll(reader)
+	} else {
+		var body bytes.Buffer
+		// Leave space for the EOF probe and bound speculative allocation.
+		body.Grow(int(min(res.ContentLength, 1<<20)) + bytes.MinRead)
+		_, err = body.ReadFrom(reader)
+		b = body.Bytes()
+	}
+	if err != nil || len(b) > limit {
 		return nil, 502, 0
 	}
 
@@ -157,21 +171,16 @@ func (g *Gateway) load(ctx context.Context, network, kind, path string, endpoint
 		}
 		started := time.Now()
 		body, code, delay := g.fetch(attempt, kind, provider.url+path, provider.token)
-		<-slots
+		if code == 200 {
+			fresh, code = validatedRecord(kind, path, body)
+		}
 		if attempt.Err() != nil {
 			code = 504
 		}
 		cancel()
-		if code == 200 {
-			fresh = decode(body)
-			if kind == "NFD" && fresh != nil {
-				code = ledger.Resolution(strings.TrimPrefix(path, "/nfd/"), fresh, time.Now())
-			} else if fresh == nil || !ledger.Valid(path, fresh) {
-				body, code = nil, 502
-			}
-		}
+		<-slots
 		if code >= 500 || code == 429 {
-			slog.Warn("upstream request failed", "network", network, "service", kind, "status", code, "elapsed", time.Since(started))
+			slog.Warn("upstream request failed", "network", network, "service", kind, "status", code, "elapsed", time.Since(started), "retry_after", min(time.Minute, delay), "fallback", provider.url != endpoint.URL)
 		} else {
 			slog.Debug("provider response", "network", network, "service", kind, "status", code, "elapsed", time.Since(started))
 		}
@@ -185,4 +194,15 @@ func (g *Gateway) load(ctx context.Context, network, kind, path string, endpoint
 		last = code
 	}
 	return nil, nil, last
+}
+
+func validatedRecord(kind, path string, body []byte) (ledger.Record, int) {
+	record := decode(body)
+	if kind == "NFD" && record != nil {
+		return record, ledger.Resolution(strings.TrimPrefix(path, "/nfd/"), record, time.Now())
+	}
+	if record == nil || !ledger.Valid(path, record) {
+		return nil, 502
+	}
+	return record, 200
 }

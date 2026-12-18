@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -72,7 +73,7 @@ func TestDashboardFeed(t *testing.T) {
 		}
 		return f.read(path)
 	})
-	data, status := service.Dashboard(t.Context())
+	data, status := wireResult(service.Dashboard(t.Context()))
 	if status != 200 || data["indexed"] != "60" || data["stake"] != "6000" || data["warning"] != nil {
 		t.Fatalf("dashboard: %d %v", status, data)
 	}
@@ -110,7 +111,6 @@ func TestDashboardMetrics(t *testing.T) {
 		{"time reversed", 21, "timestamp", "99", nil, nil},
 		{"missing counter", 21, "txn-counter", "", 2.0, nil},
 		{"falling counter", 21, "txn-counter", "0", 2.0, nil},
-		{"gap", 21, "round", "22", nil, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newFeed(21, tc.n)
@@ -123,7 +123,7 @@ func TestDashboardMetrics(t *testing.T) {
 				}
 			}
 			service := dashboardService(func(_ context.Context, path string) (ledger.Record, int) { return f.read(path) })
-			d, status := service.Dashboard(t.Context())
+			d, status := wireResult(service.Dashboard(t.Context()))
 			if status != 200 || d["seconds"] != tc.seconds || d["tps"] != tc.tps {
 				t.Fatalf("status %d seconds=%v tps=%v", status, d["seconds"], d["tps"])
 			}
@@ -148,7 +148,7 @@ func TestDashboardDegradation(t *testing.T) {
 				f.headers = f.headers[:2]
 			}
 			service := dashboardService(func(_ context.Context, path string) (ledger.Record, int) { return f.read(path) })
-			d, status := service.Dashboard(t.Context())
+			d, status := wireResult(service.Dashboard(t.Context()))
 			if status != 200 || d["warning"] != tc.warning || (d["degraded"] == true) != tc.degraded {
 				t.Fatalf("unexpected degradation: %d %v", status, d)
 			}
@@ -156,7 +156,7 @@ func TestDashboardDegradation(t *testing.T) {
 				t.Error("lost partial feed")
 			}
 			f.fail = "/v2/status"
-			if _, status = service.Dashboard(t.Context()); status != 503 {
+			if _, status = wireResult(service.Dashboard(t.Context())); status != 503 {
 				t.Error("incomplete snapshot retained")
 			}
 		})
@@ -168,13 +168,13 @@ func TestDashboardSnapshot(t *testing.T) {
 		f := newFeed(7, 1)
 		service := dashboardService(func(_ context.Context, path string) (ledger.Record, int) { return f.read(path) })
 		start := time.Now()
-		fresh, code := service.Dashboard(t.Context())
+		fresh, code := wireResult(service.Dashboard(t.Context()))
 		if code != 200 || fresh["stale"] != nil {
 			t.Fatal("missing initial feed")
 		}
 		checkStale := func(ctx context.Context) {
 			t.Helper()
-			d, status := service.Dashboard(ctx)
+			d, status := wireResult(service.Dashboard(ctx))
 			if status != 200 || d["stale"] != true || d["round"] != "7" || d["stake"] != "700" || d["asOf"] != start.UTC().Format(time.RFC3339) || d["warning"] == nil {
 				t.Fatalf("expected complete stale snapshot: %d %v", status, d)
 			}
@@ -193,23 +193,23 @@ func TestDashboardSnapshot(t *testing.T) {
 			checkStale(t.Context())
 		}
 		f.code = 400
-		if _, status := service.Dashboard(t.Context()); status != 400 {
+		if _, status := wireResult(service.Dashboard(t.Context())); status != 400 {
 			t.Error("masked client error")
 		}
 		ctx, cancel := context.WithCancel(t.Context())
 		cancel()
-		if d, status := service.Dashboard(ctx); status != 504 || d != nil {
+		if d, status := wireResult(service.Dashboard(ctx)); status != 504 || d != nil {
 			t.Error("served canceled request")
 		}
 		f.code = 503
 		time.Sleep(29 * time.Second)
 		checkStale(t.Context())
 		time.Sleep(time.Nanosecond)
-		if d, status := service.Dashboard(t.Context()); status != 503 || d != nil {
+		if d, status := wireResult(service.Dashboard(t.Context())); status != 503 || d != nil {
 			t.Error("served expired snapshot")
 		}
 		f.fail = ""
-		if d, status := service.Dashboard(t.Context()); status != 200 || d["stale"] != nil || d["round"] != "8" {
+		if d, status := wireResult(service.Dashboard(t.Context())); status != 200 || d["stale"] != nil || d["round"] != "8" {
 			t.Fatalf("failed recovery: %v", d)
 		}
 	})
@@ -227,7 +227,7 @@ func TestDashboardOverlappingRefresh(t *testing.T) {
 			return f.read(path)
 		})
 		get := func(f *feed) ledger.Record {
-			d, status := service.Dashboard(context.WithValue(t.Context(), feedKey{}, f))
+			d, status := wireResult(service.Dashboard(context.WithValue(t.Context(), feedKey{}, f)))
 			if status != 200 {
 				t.Errorf("status %d", status)
 			}
@@ -239,7 +239,7 @@ func TestDashboardOverlappingRefresh(t *testing.T) {
 		time.Sleep(time.Second)
 		get(newFeed(2, 1))
 		close(release)
-		if d := <-done; d["round"] != "1" {
+		if d := <-done; d["round"] != "2" || d["stale"] != true {
 			t.Error("unexpected first response")
 		}
 		d := get(&feed{fail: "/v2/status", code: 503})
@@ -258,7 +258,7 @@ func TestDashboardInvalidInput(t *testing.T) {
 			}
 			return f.read(path)
 		})
-		if d, status := service.Dashboard(t.Context()); status != 502 || d != nil {
+		if d, status := wireResult(service.Dashboard(t.Context())); status != 502 || d != nil {
 			t.Errorf("%s: got %d %v", badPath, status, d)
 		}
 	}
@@ -276,7 +276,7 @@ func TestDashboardEmptyBlock(t *testing.T) {
 		}
 		return f.read(path)
 	})
-	d, status := service.Dashboard(t.Context())
+	d, status := wireResult(service.Dashboard(t.Context()))
 	blocks := ledger.List(d["blocks"])
 	if status != 200 || len(blocks) != 2 || ledger.Object(blocks[0])["count"] != "0" || ledger.Object(blocks[1])["count"] != nil {
 		t.Fatalf("bad counts: %v", blocks)
@@ -298,7 +298,7 @@ func TestDashboardDeadline(t *testing.T) {
 		service.Dashboard(t.Context())
 		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 		defer cancel()
-		if d, status := service.Dashboard(ctx); status != 200 || d["stale"] != true {
+		if d, status := wireResult(service.Dashboard(ctx)); status != 200 || d["stale"] != true {
 			t.Errorf("expected deadline fallback: %d %v", status, d)
 		}
 	})
@@ -314,5 +314,62 @@ func BenchmarkDashboard(b *testing.B) {
 	})
 	for b.Loop() {
 		service.Dashboard(b.Context())
+	}
+}
+
+func TestFailoverAndHeaderGaps(t *testing.T) {
+	f := newFeed(60, 22)
+	f.headers = append(f.headers[:9], f.headers[10:]...)
+	service := dashboardService(func(_ context.Context, path string) (ledger.Record, int) { return f.read(path) })
+	d, status := wireResult(service.Dashboard(t.Context()))
+	if status != 200 || d["seconds"] != nil || d["tps"] != nil {
+		t.Fatal("gap", d)
+	}
+	f = newFeed(58, 21)
+	d, status = wireResult(service.Dashboard(t.Context()))
+	if status != 200 || d["round"] != "60" || d["stale"] != true {
+		t.Fatal("regression", d)
+	}
+	f = newFeed(60, 21)
+	d, status = wireResult(service.Dashboard(t.Context()))
+	if status != 200 || d["seconds"] != 2.0 || d["stale"] != nil {
+		t.Fatal("recovery", d)
+	}
+}
+
+func TestActivityReuseAndCorrections(t *testing.T) {
+	f := newFeed(60, 41)
+	var requests atomic.Int32
+	svc := dashboardService(func(_ context.Context, path string) (ledger.Record, int) {
+		if strings.HasPrefix(path, "/v2/blocks/") {
+			requests.Add(1)
+		}
+		return f.read(path)
+	})
+	first, err := svc.Dashboard(t.Context())
+	if err != nil || requests.Load() != 6 {
+		t.Fatal(requests.Load(), err)
+	}
+	*first.Seconds = 9
+	ledger.Object(first.Transactions[0])["id"] = "modified"
+	f.fail, f.code = "/v2/status", 503
+	stale, err := svc.Dashboard(t.Context())
+	if err != nil || !stale.Stale || *stale.Seconds != 2 || ledger.Object(stale.Transactions[0])["id"] != "60-2" {
+		t.Fatal(stale, err)
+	}
+	f.fail = ""
+	current, err := svc.Dashboard(t.Context())
+	if err != nil || requests.Load() != 6 || *current.Seconds != 2 {
+		t.Fatal(current, err)
+	}
+	ledger.Object(f.headers[40])["timestamp"] = "260"
+	corrected, err := svc.Dashboard(t.Context())
+	if err != nil || *corrected.Seconds != 4 || *corrected.TPS != 0.75 {
+		t.Fatal(corrected, err)
+	}
+	f = newFeed(61, 41)
+	advanced, err := svc.Dashboard(t.Context())
+	if err != nil || advanced.Round != "61" || requests.Load() != 7 || *advanced.Seconds != 2 {
+		t.Fatal(advanced, err, requests.Load())
 	}
 }

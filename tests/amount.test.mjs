@@ -10,7 +10,8 @@ test("format exact balances without floating-point rounding", () => {
 });
 
 test("reject invalid numeric search terms and amounts", () => {
-  for (const value of ["18446744073709551616", "-1", "1.2", "1e2", ""]) {
+  assert.equal(target("18446744073709551615"),"number");
+  for (const value of ["0".repeat(21),"18446744073709551616", "-1", "1.2", "1e2", ""]) {
     assert.equal(target(value), "");
     assert.equal(amount(value), "—");
   }

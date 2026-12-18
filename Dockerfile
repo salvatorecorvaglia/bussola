@@ -1,9 +1,11 @@
 FROM node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f AS ui
 WORKDIR /ui
 RUN npm install -g pnpm@12.23.0
+COPY frontend/package.json frontend/pnpm-lock.yaml frontend/pnpm-workspace.yaml ./
+RUN pnpm install --frozen-lockfile
 COPY frontend/ .
 COPY backend/internal/api/openapi.json /backend/internal/api/openapi.json
-RUN pnpm install --frozen-lockfile && pnpm check:api && pnpm build
+RUN pnpm check:api && pnpm build
 FROM golang:1.26.12-alpine@sha256:d34389256c71ba781b9caf896befc399bc5327885fe91de8d3edf449a6c04b2c AS build
 WORKDIR /go/src/bussola
 COPY backend/ .

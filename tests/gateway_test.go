@@ -107,7 +107,7 @@ func TestGatewayBreaker(t *testing.T) {
 			}
 			if calls == 4 {
 				res := providerResponse(429, "")
-				res.Header.Set("Retry-After", "15")
+				res.Header.Set("Retry-After", "36000")
 				return res, nil
 			}
 			return providerResponse(200, blockBody), nil
@@ -126,7 +126,7 @@ func TestGatewayBreaker(t *testing.T) {
 		check(503, 3)
 		time.Sleep(time.Nanosecond)
 		check(429, 4)
-		time.Sleep(15*time.Second - time.Nanosecond)
+		time.Sleep(time.Minute - time.Nanosecond)
 		check(503, 4)
 		time.Sleep(time.Nanosecond)
 		check(200, 5)
@@ -160,17 +160,26 @@ func TestGatewayTimeoutReleasesSlot(t *testing.T) {
 }
 
 func TestGatewayBodyLimit(t *testing.T) {
-	for _, size := range []int{16 << 20, (16 << 20) + 1} {
+	const limit = 16 << 20
+	for _, tc := range []struct {
+		size   int
+		length int64
+		want   int
+	}{
+		{limit, -1, 200},
+		{limit + 1, -1, 502},
+		{4096, 4096, 200},
+		{limit + 1, 4096, 502},
+		{len(blockBody), limit + 1, 502},
+	} {
 		g := testGateway(false, func(r *http.Request) (*http.Response, error) {
-			return providerResponse(200, blockBody+strings.Repeat(" ", size-len(blockBody))), nil
+			response := providerResponse(200, blockBody+strings.Repeat(" ", tc.size-len(blockBody)))
+			response.ContentLength = tc.length
+			return response, nil
 		})
 		_, status := g.Get(t.Context(), "mainnet", "INDEXER", blockPath, 0)
-		want := 200
-		if size > 16<<20 {
-			want = 502
-		}
-		if status != want {
-			t.Errorf("%d bytes: got %d want %d", size, status, want)
+		if status != tc.want {
+			t.Errorf("%d bytes, declared %d: got %d want %d", tc.size, tc.length, status, tc.want)
 		}
 	}
 }

@@ -83,6 +83,9 @@ func Load() (Config, error) {
 					return Config{}, fmt.Errorf("invalid %s fallback", key)
 				}
 				ep.FallbackToken = os.Getenv(key + "_FALLBACK_TOKEN")
+				if ep.FallbackToken != "" && ep.FallbackURL == "" {
+					return Config{}, fmt.Errorf("%s fallback token requires fallback URL", key)
+				}
 			}
 			for index, raw := range []string{ep.URL, ep.FallbackURL} {
 				if raw == "" {

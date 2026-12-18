@@ -6,11 +6,25 @@ export function segment(value: string) {
 	if (value === "." || value === ".." || !value) return "%00";
 	return encodeURIComponent(value);
 }
+function validationMessage(url: string) {
+	const path = url.split("?")[0];
+	if (path.includes("/abi/"))
+		return "Check the ARC-4 signature and encoded arguments";
+	if (path.includes("/dashboard") || path.endsWith("/ready"))
+		return "Invalid network or dashboard options";
+	if (/accounts\/[^/?]+\//.test(path))
+		return "Invalid account, transaction filter or page token";
+	if (path.includes("/blocks/")) return "Invalid block round";
+	if (path.includes("/assets/") || path.includes("/applications/"))
+		return "Invalid resource number";
+	if (path.includes("/nfd/")) return "Invalid Algorand name";
+	return "Invalid identifier or checksum";
+}
 export class ApiFailure extends Error {
 	readonly status: number;
-	constructor(status: number) {
+	constructor(status: number, url = "") {
 		const messages: Record<number, string> = {
-			400: "Invalid identifier or checksum",
+			400: validationMessage(url),
 			404: "No matching record",
 			429: "Rate limited. Try again shortly.",
 			503: "Network not ready",
@@ -51,7 +65,7 @@ export async function execute<T>(
 		method: body === undefined ? "GET" : "POST",
 		headers: body === undefined ? {} : { "Content-Type": "application/json" },
 	});
-	if (!response.ok) throw new ApiFailure(response.status);
+	if (!response.ok) throw new ApiFailure(response.status, url);
 	const value: unknown = await response.json();
 	if (!validate(value)) throw new ApiFailure(502);
 	return value;

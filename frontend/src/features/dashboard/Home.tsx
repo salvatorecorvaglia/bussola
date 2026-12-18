@@ -1,9 +1,9 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import * as api from "../../api/generated.ts";
-import { networkQuery } from "../../api/transport.ts";
 import { useData } from "../../api/useData.ts";
 import { preference } from "../../app/preferences.ts";
+import { resourcePath } from "../../app/routes.tsx";
 import { Button, Notice } from "../../components/ui/Controls.tsx";
 import { amount } from "../../utils/format.ts";
 import { Search } from "../search/Search.tsx";
@@ -23,13 +23,8 @@ export function Home({ network }: { network: api.Network }) {
 		live ? api.dashboardStream({ network, view: "compact" }) : undefined,
 		!live,
 	);
-	const statusLabel = !live
-		? "Paused"
-		: state === "stale"
-			? "Stale"
-			: error
-				? "Unavailable"
-				: mode;
+	const timestamp = dashboard.asOf ? new Date(dashboard.asOf) : updated;
+	const statusLabel = !live ? "Paused" : mode;
 	return (
 		<>
 			<div className="hero">
@@ -41,11 +36,11 @@ export function Home({ network }: { network: api.Network }) {
 							cy="32"
 							r="26"
 							fill="none"
-							stroke="#61ddca"
+							stroke="var(--accent)"
 							strokeWidth="9"
 						/>
-						<path fill="#ff9079" d="M46 15 37 36 27 28Z" />
-						<path fill="#e1edff" d="M18 49 27 28 37 36Z" />
+						<path fill="var(--needle)" d="M46 15 37 36 27 28Z" />
+						<path fill="var(--compass)" d="M18 49 27 28 37 36Z" />
 					</svg>
 					la
 				</h1>
@@ -93,9 +88,13 @@ export function Home({ network }: { network: api.Network }) {
 				{updated && (
 					<small>
 						Updated{" "}
-						{dashboard.asOf
-							? new Date(dashboard.asOf).toLocaleTimeString()
-							: updated.toLocaleTimeString()}
+						{timestamp && Number.isFinite(timestamp.getTime()) ? (
+							<time title={timestamp.toISOString()}>
+								{timestamp.toISOString().slice(11, 19)} UTC
+							</time>
+						) : (
+							"—"
+						)}
 					</small>
 				)}
 				{(error ||
@@ -107,10 +106,23 @@ export function Home({ network }: { network: api.Network }) {
 							.join(" · ")}
 					</Notice>
 				)}
+				<small role="status">
+					{state === "stale"
+						? "Stale"
+						: error
+							? "Unavailable"
+							: dashboard.degraded || dashboard.warning
+								? "Partial data"
+								: state === "refreshing"
+									? "Refreshing"
+									: updated
+										? "Snapshot received"
+										: "Waiting"}
+				</small>
 				<div className="snapshot">
 					<span>Latest round</span>
 					{dashboard.round ? (
-						<Link to={`/block/${dashboard.round}${networkQuery(network)}`}>
+						<Link to={resourcePath("block", dashboard.round, network)}>
 							{amount(dashboard.round, 0)}
 						</Link>
 					) : (

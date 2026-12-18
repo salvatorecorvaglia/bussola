@@ -11,9 +11,12 @@ func Object(x any) Record { v, _ := x.(Record); return v }
 
 func List(x any) []any { v, _ := x.([]any); return v }
 
-func Text(x any) string { return fmt.Sprint(x) }
-
-func Uint(x any) uint64 { v, _ := strconv.ParseUint(Text(x), 10, 64); return v }
+func Text(x any) string {
+	if s, ok := x.(string); ok {
+		return s
+	}
+	return fmt.Sprint(x)
+}
 
 func CheckedUint(x any) (uint64, bool) {
 	s, ok := x.(string)

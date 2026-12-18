@@ -8,6 +8,7 @@
 		"gen:api": "node generate.mjs",
 		"check:api": "node generate.mjs --check",
 		"test": "../tests/frontend/run.sh unit",
+		"test:coverage": "../tests/frontend/run.sh unit --coverage --coverage.include='frontend/src/**' --coverage.reportsDirectory=.cache/coverage",
 		"test:browser": "../tests/frontend/run.sh browser",
 		"test:contract": "../tests/frontend/run.sh contract"
 	},
@@ -24,6 +25,7 @@
 		"@testing-library/react": "^16.3.3",
 		"@types/react": "^19.3.4",
 		"@types/react-dom": "^19.3.0",
+		"@vitest/coverage-v8": "5.1.2",
 		"ajv": "^8.20.0",
 		"jsdom": "^31.3.0",
 		"tailwindcss": "^4.3.5",

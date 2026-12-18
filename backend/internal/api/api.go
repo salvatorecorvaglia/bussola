@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bussola/internal/cache"
 	"bussola/internal/decoder"
 	"bussola/internal/explorer"
 	"bussola/internal/ledger"
@@ -22,6 +23,7 @@ type API struct {
 	services map[string]explorer.Service
 	limits   *limiter
 	trusted  []netip.Prefix
+	blocks   *cache.Store
 	streams  map[string]*hub
 }
 
@@ -36,9 +38,9 @@ func WithPeers(services map[string]explorer.Service, rate, limit int, trusted []
 			streams[name].limit = limit
 		}
 	}
-	api := API{services, newLimiter(rate), trusted, streams}
+	api := API{services, newLimiter(rate), trusted, cache.WithBudget(8 << 20), streams}
 	routes := http.NewServeMux()
-	routes.HandleFunc("/api/v1/health", func(w http.ResponseWriter, _ *http.Request) { respond(w, ledger.Record{"ok": true}, 200) })
+	routes.HandleFunc("/api/v1/health", func(w http.ResponseWriter, _ *http.Request) { respond(w, healthResponse{true}, 200) })
 	routes.HandleFunc("/api/v1/networks", api.networks)
 	routes.HandleFunc("/api/v1/abi/decode", decodeABI)
 	routes.HandleFunc("/api/v1/openapi.json", func(w http.ResponseWriter, _ *http.Request) {
@@ -92,23 +94,58 @@ func (api API) peer(r *http.Request) string {
 	}
 	return ip.Unmap().String()
 }
-func respond(w http.ResponseWriter, v ledger.Record, c int) {
+
+type healthResponse struct {
+	OK bool `json:"ok"`
+}
+type networksResponse struct {
+	Networks []string `json:"networks"`
+}
+type errorResponse struct {
+	Code  int    `json:"code"`
+	Error string `json:"error"`
+}
+
+func respond(w http.ResponseWriter, v any, c int) {
 	if c == 429 || c == 503 {
 		w.Header().Set("Retry-After", "1")
 	}
-	if v["stale"] == true {
+	if dashboard, ok := v.(*explorer.Dashboard); ok && dashboard != nil && dashboard.Stale {
 		w.Header().Set("X-Bussola-Stale", "true")
 	}
+	var body any = v
 	if c != 200 {
 		message := http.StatusText(c)
-		if detail, ok := v["error"].(string); ok {
+		record, _ := v.(ledger.Record)
+		if detail, ok := record["error"].(string); ok {
 			message = detail
 		}
-		v = ledger.Record{"code": c, "error": message}
+		body = errorResponse{c, message}
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(c)
-	json.NewEncoder(w).Encode(v)
+	json.NewEncoder(w).Encode(body)
+}
+
+// Cache only validated, enriched block bytes. The ledger maps never escape to another caller.
+func (api API) block(ctx context.Context, w http.ResponseWriter, service explorer.Service, network string, q explorer.Lookup) {
+	body, status := api.blocks.Get(ctx, network+":"+q.ID, time.Minute, func() ([]byte, int) {
+		block, err := service.Lookup(ctx, q)
+		if err != nil {
+			return nil, Status(err)
+		}
+		data, err := json.Marshal(block)
+		if err != nil {
+			return nil, 502
+		}
+		return append(data, '\n'), 200
+	})
+	if status != 200 {
+		respond(w, nil, status)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Write(body)
 }
 
 func (api API) networks(w http.ResponseWriter, _ *http.Request) {
@@ -118,7 +155,7 @@ func (api API) networks(w http.ResponseWriter, _ *http.Request) {
 			names = append(names, name)
 		}
 	}
-	respond(w, ledger.Record{"networks": names}, 200)
+	respond(w, networksResponse{names}, 200)
 }
 func decodeABI(w http.ResponseWriter, r *http.Request) {
 	var in struct {
@@ -131,8 +168,12 @@ func decodeABI(w http.ResponseWriter, r *http.Request) {
 		respond(w, nil, 400)
 		return
 	}
-	record, status := decoder.Decode(in.Signature, in.Args)
-	respond(w, record, status)
+	result, err := decoder.Decode(in.Signature, in.Args)
+	if err != nil {
+		respond(w, ledger.Record{"error": "Unsupported ARC-4 signature or argument mismatch"}, 400)
+		return
+	}
+	respond(w, result, 200)
 }
 func network(r *http.Request) string {
 	if name := r.URL.Query().Get("network"); name != "" {
@@ -144,7 +185,7 @@ func (api API) stream(w http.ResponseWriter, r *http.Request) {
 	name := network(r)
 	stream := api.streams[name]
 	if stream == nil {
-		respond(w, nil, 400)
+		respond(w, ledger.Record{"error": "Unknown network"}, 400)
 		return
 	}
 	slog.Debug("stream opened", "network", name)
@@ -154,21 +195,30 @@ func (api API) stream(w http.ResponseWriter, r *http.Request) {
 func (api API) lookup(w http.ResponseWriter, r *http.Request) {
 	service, ok := api.services[network(r)]
 	if !ok {
-		respond(w, nil, 400)
+		respond(w, ledger.Record{"error": "Unknown network"}, 400)
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
 	defer cancel()
-	var record ledger.Record
-	var status int
+	var record any
+	var err error
 	switch r.URL.Path {
 	case "/api/v1/ready":
-		record, status = service.Ready(ctx)
+		record, err = service.Ready(ctx)
 	case "/api/v1/dashboard":
-		record, status = service.Dashboard(ctx)
+		record, err = service.Dashboard(ctx)
 	default:
 		q := r.URL.Query()
-		record, status = service.Lookup(ctx, explorer.Lookup{Resource: r.PathValue("resource"), ID: r.PathValue("id"), Collection: r.PathValue("collection"), Type: q.Get("type"), Cursor: q.Get("next")})
+		lookup := explorer.Lookup{Resource: r.PathValue("resource"), ID: r.PathValue("id"), Collection: r.PathValue("collection"), Type: q.Get("type"), Cursor: q.Get("next")}
+		if lookup.Resource == "accounts" && lookup.Collection != "transactions" && q.Has("type") {
+			respond(w, ledger.Record{"error": "Transaction filters require account history"}, 400)
+			return
+		}
+		if lookup.Resource == "blocks" && len(lookup.ID) <= 20 && len(lookup.Cursor) <= ledger.MaxCursor {
+			api.block(ctx, w, service, network(r), lookup)
+			return
+		}
+		record, err = service.Lookup(ctx, lookup)
 	}
-	respond(w, record, status)
+	respond(w, record, Status(err))
 }

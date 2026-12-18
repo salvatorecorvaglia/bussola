@@ -1,0 +1,49 @@
+nav[aria-label="Transaction pages"] {
+	padding: var(--gap);
+	flex-wrap: wrap;
+}
+@media (max-width: 700px) {
+	table,
+	tbody,
+	tr,
+	td {
+		display: block;
+		white-space: normal;
+		overflow-wrap: anywhere;
+	}
+	thead {
+		position: absolute;
+		clip-path: inset(50%);
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+	}
+	td {
+		padding: var(--space-xs) var(--space-md);
+		border: 0;
+	}
+	td::before {
+		display: inline-block;
+		width: 6rem;
+		color: var(--muted);
+	}
+	td:first-child::before {
+		content: "Transaction";
+	}
+	td:nth-child(2)::before {
+		content: "Type";
+	}
+	td:nth-child(3)::before {
+		content: "Sender";
+	}
+	td:nth-child(4)::before {
+		content: "Details";
+	}
+	td:last-child::before {
+		content: "Round";
+	}
+	tr {
+		padding-block: var(--gap);
+		border-bottom: 1px solid var(--line);
+	}
+}

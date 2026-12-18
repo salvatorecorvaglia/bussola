@@ -10,7 +10,7 @@ shift
 case "$suite" in
     unit)
         tsc --noEmit -p ../tests/frontend/tsconfig.json
-        exec vitest run --root ../tests/frontend/unit "$@"
+        exec vitest run --root .. tests/frontend/unit "$@"
         ;;
     browser)
         exec playwright test --config ../tests/frontend/playwright.config.ts "$@"

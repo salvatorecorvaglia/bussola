@@ -4,6 +4,7 @@
 
 # Build outputs
 **/dist
+frontend/test-results/
 bin/
 backend/bussola
 backend/web/assets/

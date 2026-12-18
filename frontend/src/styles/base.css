@@ -1,12 +1,13 @@
 main {
 	max-width: 1380px;
 	margin: auto;
-	padding: 20px clamp(18px, 4vw, 70px) 80px;
+	padding: var(--space-page) clamp(var(--space-roomy), 4vw, 70px)
+		var(--space-footer);
 }
 header {
 	height: 44px;
 	justify-content: space-between;
-	font-size: 14px;
+	font-size: var(--font-label);
 }
 header,
 nav,
@@ -18,25 +19,25 @@ nav,
 h3,
 th {
 	font:
-		600 12px ui-monospace,
+		600 var(--font-fine) ui-monospace,
 		monospace;
 	text-transform: uppercase;
 	letter-spacing: 1px;
-	color: #b1c1fa;
+	color: var(--column-label);
 }
 header {
 	margin-bottom: 0;
-	color: #b6bfd3;
+	color: var(--header-text);
 }
 nav {
 	flex-wrap: wrap;
-	margin: 15px 0;
+	margin: var(--space-nav) 0;
 }
 a,
 h1,
 h2,
 summary {
-	color: var(--mint);
+	color: var(--interactive);
 }
 a:hover {
 	text-decoration: underline;
@@ -48,27 +49,30 @@ strong {
 	letter-spacing: -0.04em;
 }
 h1 {
-	font-size: clamp(32px, 4vw, 62px);
+	font-size: var(--font-page);
 }
 h2 {
-	font-size: 28px;
-	margin: 40px 0 18px;
+	font-size: var(--font-heading);
+	margin: var(--space-heading) 0 var(--space-roomy);
 }
 h3 {
 	margin: 0 0 var(--space-md);
 }
 strong {
-	font-size: clamp(21px, 1.9vw, 34px);
-	color: #eef2ff;
+	font-size: var(--font-emphasis);
+	color: var(--strong-text);
+}
+input {
+	max-width: 100%;
 }
 button,
 select,
 input {
-	padding: 7px var(--space-md);
+	padding: var(--space-control) var(--space-md);
 	border: 1px solid var(--line);
-	background: #242935;
+	background: var(--control);
 	border-radius: var(--radius);
-	color: #dae4fa;
+	color: var(--control-text);
 }
 button,
 select,
@@ -79,11 +83,11 @@ button:disabled {
 	opacity: 0.45;
 }
 header select {
-	border-radius: 24px;
-	padding: 7px var(--space-lg);
+	border-radius: var(--radius-pill);
+	padding: var(--space-control) var(--space-lg);
 }
 .logo {
-	font-size: 24px;
+	font-size: var(--font-logo);
 	font-weight: 650;
 	letter-spacing: -1px;
 }

@@ -23,11 +23,12 @@ cleanup() {
   docker rm -f "$fixture" >/dev/null
 }
 trap cleanup EXIT
-app=$(docker run -d --network "container:$fixture" -e ENABLED_NETWORKS=mainnet -e MAINNET_ALGOD_URL=http://127.0.0.1:8000 -e MAINNET_INDEXER_URL=http://127.0.0.1:8000 "$image")
+app=$(docker run -d --read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 128 --memory 512m --cpus 2 -e TRUSTED_PROXIES=127.0.0.1/32 -e SSE_PER_PEER=1 --network "container:$fixture" -e ENABLED_NETWORKS=mainnet -e MAINNET_ALGOD_URL=http://127.0.0.1:8000 -e MAINNET_INDEXER_URL=http://127.0.0.1:8000 "$image")
 proxy=$(docker run -d --network "container:$fixture" -v "$PWD/deploy/bussola.conf:/etc/nginx/conf.d/default.conf:ro" nginx:stable-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce)
 docker exec "$proxy" nginx -t
 docker exec "$fixture" node --input-type=module -e '
 import assert from "node:assert/strict"
+import http from "node:http"
 async function get(path){
  const r=await fetch("http://127.0.0.1:8001"+path,{signal:AbortSignal.timeout(6000)})
  assert.equal(r.status,200)
@@ -42,6 +43,20 @@ assert.equal((await (await get("/api/v1/dashboard")).json()).round,"7")
 const html=await (await get("/block/7")).text()
 const asset=html.match(/src="(\/assets\/[^"]+.js)"/)[1]
 assert.match((await get(asset)).headers.get("Cache-Control"),/immutable/)
+const first=await get("/api/v1/dashboard/stream")
+const spoof=await fetch("http://127.0.0.1:8001/api/v1/dashboard/stream",{headers:{"X-Real-IP":"203.0.113.1"}})
+assert.equal(spoof.status,503)
+// A separate loopback source must arrive in its own bucket through Nginx.
+await new Promise((resolve,reject)=>{
+ const request=http.get({hostname:"127.0.0.1",port:8001,path:"/api/v1/dashboard/stream",localAddress:"127.0.0.2",signal:AbortSignal.timeout(6000)},res=>{
+  res.destroy()
+  if(res.statusCode===200)resolve()
+  else reject(Error("Second client received "+res.statusCode))
+ })
+ request.on("error",reject)
+})
+await first.body.cancel()
+await new Promise(resolve=>setTimeout(resolve,200))
 for(const view of ["","?view=compact"]){
 const stream=await get("/api/v1/dashboard/stream"+view)
 assert.equal(stream.headers.get("content-type"),"text/event-stream")
@@ -52,6 +67,7 @@ for await(const chunk of stream.body){
 }
 assert.match(data,/"round":"7"/)
 assert.ok(data.split("data: ").length>=3)
+await new Promise(resolve=>setTimeout(resolve,200))
 }
 '
 docker stop -t 18 "$app" >/dev/null

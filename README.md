@@ -1,4 +1,4 @@
-# Bussola
+# Bussola 🧭
 
 Bussola is a self-hosted block explorer for Algorand MainNet and TestNet.
 Follow live chain activity, inspect transactions and atomic groups, or explore
@@ -85,11 +85,10 @@ Open the URL Vite prints, usually [localhost:5173](http://localhost:5173).
 Vite proxies `/api` to port 8080. When running Go directly, export configuration
 variables in the shell before starting the server.
 
-Run checks from the repository root:
+Run all suites from the repository root.
 
 ```sh
-./tests/run.sh
-(cd frontend && pnpm check:api && pnpm test && pnpm build)
+./tests/verify.sh
 ```
 
 Use the test runner to include Go tests under `tests/`. Running

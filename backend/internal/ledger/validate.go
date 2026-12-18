@@ -2,17 +2,14 @@ package ledger
 
 import (
 	"net/url"
-	"regexp"
+	"strconv"
 	"strings"
 	"time"
 )
 
-var address = regexp.MustCompile("^[A-Z2-7]{58}$")
-var txid = regexp.MustCompile("^[A-Z2-7]{52}$")
-
-func matches(r Record, key string, re *regexp.Regexp) bool {
+func reference(r Record, key string, address bool) bool {
 	value, ok := r[key].(string)
-	return ok && re.MatchString(value)
+	return ok && Identifier(value, address)
 }
 func optionalText(r Record, keys ...string) bool {
 	for _, key := range keys {
@@ -28,7 +25,8 @@ func optionalText(r Record, keys ...string) bool {
 func numeric(r Record, key string) bool { _, ok := CheckedUint(r[key]); return ok }
 func text(r Record, key string) bool    { s, ok := r[key].(string); return ok && s != "" }
 func Header(h Record) bool {
-	return optionalAddress(h, "proposer") && optionalNumber(h, "count") && numeric(h, "round") && numeric(h, "timestamp") && optionalNumber(h, "txn-counter")
+	_, ok := ParseHeader(h)
+	return ok
 }
 func rows(r Record, key string, valid func(Record) bool) bool {
 	value, exists := r[key]
@@ -74,23 +72,25 @@ func stringsOnly(value any) bool {
 	return true
 }
 func transaction(t Record, depth int) bool {
-	if depth > 32 || !matches(t, "sender", address) || !text(t, "tx-type") ||
+	if depth > 32 || !reference(t, "sender", true) || !text(t, "tx-type") ||
 		!validABI(t) || !optionalText(t, "operation", "group") || !optionalID(t) || depth == 0 && t["id"] == nil ||
+		!optionalAddress(t, "rekey-to") || !optionalAddress(Object(t["payment-transaction"]), "close-remainder-to") ||
+		!optionalAddress(Object(t["asset-transfer-transaction"]), "sender") || !optionalAddress(Object(t["asset-transfer-transaction"]), "close-to") ||
 		!optionalAddress(Object(t["payment-transaction"]), "receiver") ||
 		!optionalAddress(Object(t["asset-transfer-transaction"]), "receiver") {
 		return false
 	}
-	for _, key := range []string{"fee", "confirmed-round", "intra-round-offset"} {
+	for _, key := range []string{"created-asset-index", "created-application-index", "fee", "confirmed-round", "intra-round-offset"} {
 		if !optionalNumber(t, key) {
 			return false
 		}
 	}
-	for _, key := range []string{"application-transaction", "asset-transfer-transaction", "payment-transaction"} {
+	for _, key := range []string{"asset-config-transaction", "application-transaction", "asset-transfer-transaction", "payment-transaction"} {
 		if _, exists := t[key]; exists && Object(t[key]) == nil {
 			return false
 		}
 	}
-	for _, pair := range [][2]string{{"application-transaction", "application-id"}, {"payment-transaction", "amount"}, {"asset-transfer-transaction", "amount"}, {"asset-transfer-transaction", "asset-id"}} {
+	for _, pair := range [][2]string{{"asset-config-transaction", "asset-id"}, {"application-transaction", "application-id"}, {"payment-transaction", "amount"}, {"asset-transfer-transaction", "amount"}, {"asset-transfer-transaction", "asset-id"}} {
 		obj := Object(t[pair[0]])
 		if !optionalNumber(obj, pair[1]) {
 			return false
@@ -106,10 +106,10 @@ func top(t Record) bool { return transaction(t, 0) }
 func asset(a Record) bool {
 	p := Object(a["params"])
 	d, ok := CheckedUint(p["decimals"])
-	return numeric(a, "index") && matches(p, "creator", address) && optionalText(p, "name", "unit-name") && numeric(p, "total") && ok && d <= 19
+	return numeric(a, "index") && reference(p, "creator", true) && optionalText(p, "name", "unit-name") && numeric(p, "total") && ok && d <= 19
 }
 func application(a Record) bool {
-	return optionalText(Object(a["params"]), "approval-program", "clear-state-program") && numeric(a, "id") && matches(Object(a["params"]), "creator", address)
+	return optionalText(Object(a["params"]), "approval-program", "clear-state-program") && numeric(a, "id") && reference(Object(a["params"]), "creator", true)
 }
 
 // Compare decimal identifiers by value so leading zeros remain valid.
@@ -134,11 +134,21 @@ func Valid(path string, r Record) bool {
 	case "/health":
 		return numeric(r, "round")
 	case "/v2/block-headers":
-		key := "blocks"
-		if r[key] == nil {
-			key = "block-headers"
+		params, err := url.ParseQuery(query)
+		if err != nil {
+			return false
 		}
-		return rows(r, key, Header)
+		window := HeaderWindow{Max: ^uint64(0), Limit: MaxHeaders}
+		for key, bound := range map[string]*uint64{"min-round": &window.Min, "max-round": &window.Max, "limit": &window.Limit} {
+			if params.Has(key) {
+				*bound, err = strconv.ParseUint(params.Get(key), 10, 64)
+				if err != nil {
+					return false
+				}
+			}
+		}
+		_, ok := window.Parse(r)
+		return ok
 	case "/v2/transactions":
 		params, err := url.ParseQuery(query)
 		group := params.Get("group-id")
@@ -161,7 +171,7 @@ func Valid(path string, r Record) bool {
 		return application(app) && sameID(parts[3], app["id"])
 	case "accounts":
 		if len(parts) == 4 {
-			return optionalText(r, "status") && optionalNumber(r, "min-balance") && optionalAddress(r, "auth-addr") && matches(r, "address", address) && r["address"] == parts[3] && numeric(r, "amount")
+			return optionalText(r, "status") && optionalNumber(r, "min-balance") && optionalAddress(r, "auth-addr") && reference(r, "address", true) && r["address"] == parts[3] && numeric(r, "amount")
 		}
 		if !optionalNumber(r, "current-round") || !optionalText(r, "next-token") || len(Text(r["next-token"])) > MaxCursor {
 			return false
@@ -182,9 +192,9 @@ func Valid(path string, r Record) bool {
 
 const MaxCursor = 2048
 
-func optionalAddress(r Record, k string) bool { _, ok := r[k]; return !ok || matches(r, k, address) }
+func optionalAddress(r Record, k string) bool { _, ok := r[k]; return !ok || reference(r, k, true) }
 func optionalNumber(r Record, k string) bool  { _, ok := r[k]; return !ok || numeric(r, k) }
-func optionalID(r Record) bool                { _, ok := r["id"]; return !ok || matches(r, "id", txid) }
+func optionalID(r Record) bool                { _, ok := r["id"]; return !ok || reference(r, "id", false) }
 func Resolution(name string, r Record, now time.Time) int {
 	if r["name"] != name {
 		return 502

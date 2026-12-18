@@ -30,12 +30,16 @@ type Store struct {
 	items   map[string]*list.Element
 	order   list.List
 	size    int
+	budget  int
 	sweep   *list.Element
 	pending map[string]*flight
 }
 
 func New() *Store {
-	return &Store{items: make(map[string]*list.Element), pending: make(map[string]*flight)}
+	return WithBudget(maxBytes)
+}
+func WithBudget(bytes int) *Store {
+	return &Store{budget: bytes, items: make(map[string]*list.Element), pending: make(map[string]*flight)}
 }
 func (c *Store) Get(ctx context.Context, key string, ttl time.Duration, load func() ([]byte, int)) ([]byte, int) {
 	if len(key) > 8192 {
@@ -118,7 +122,7 @@ func (c *Store) load(ctx context.Context, key string, ttl time.Duration, f *flig
 		c.mu.Lock()
 		delete(c.pending, key)
 		f.canceled = ctx.Err() != nil || f.status == 0
-		if !f.canceled && f.status == 200 && (cap(f.data)+len(key)) <= maxBytes && ttl > 0 {
+		if !f.canceled && f.status == 200 && (cap(f.data)+len(key)) <= c.budget && ttl > 0 {
 			item := entry{key, f.data, time.Now().Add(ttl)}
 			// At steady capacity reuse the LRU node and its entry allocation.
 			if len(c.items) == maxEntries {
@@ -133,7 +137,7 @@ func (c *Store) load(ctx context.Context, key string, ttl time.Duration, f *flig
 			} else {
 				c.items[key] = c.order.PushFront(&entry{key, f.data, item.until})
 			}
-			for c.size+(cap(f.data)+len(key)) > maxBytes {
+			for c.size+(cap(f.data)+len(key)) > c.budget {
 				c.remove(c.order.Back())
 			}
 			c.size += (cap(f.data) + len(key))

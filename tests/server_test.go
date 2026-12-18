@@ -3,11 +3,13 @@ package main
 import (
 	"bufio"
 	"bussola/internal/config"
+	"bussola/internal/ledger"
 	"context"
 	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -63,5 +65,39 @@ func TestWebHeaders(t *testing.T) {
 		} else if w.Code != 200 {
 			t.Fatal(path, w.Code)
 		}
+	}
+}
+
+// Fill a real TCP send buffer and leave the client idle until the stream's
+// production write deadline releases the subscriber.
+func TestSlowStreamDeadline(t *testing.T) {
+	if os.Getenv("BUSSOLA_SLOW_STREAM") != "1" {
+		t.Skip("opt-in TCP deadline test")
+	}
+	f := newFeed(1, 1)
+	ledger.Object(f.headers[0])["extension"] = strings.Repeat("x", 8<<20)
+	h := streamHandler(dashboardService(func(_ context.Context, path string) (ledger.Record, int) { return f.read(path) }))
+	done := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { defer close(done); h.ServeHTTP(w, r) }))
+	defer server.Close()
+	conn, err := net.Dial("tcp", server.Listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	if err := conn.(*net.TCPConn).SetReadBuffer(1024); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	if _, err := io.WriteString(conn, "GET "+streamPath+" HTTP/1.1\r\nHost: localhost\r\n\r\n"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-done:
+		if time.Since(start) < 24*time.Second {
+			t.Fatal("stream ended before write deadline")
+		}
+	case <-time.After(35 * time.Second):
+		t.Fatal("blocked stream failed to release")
 	}
 }

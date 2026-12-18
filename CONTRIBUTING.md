@@ -192,4 +192,4 @@ and block fixtures. Manual assistive-technology checks are still useful.
 
 ---
 
-Happy coding! 
+Happy coding! 🧭

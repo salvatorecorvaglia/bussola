@@ -26,7 +26,14 @@ func apiRequest(t *testing.T, h http.Handler, method, path, body string, want in
 	if err := json.Unmarshal(w.Body.Bytes(), &d); err != nil {
 		t.Fatal(err)
 	}
-	if want >= 400 && (d["code"] != float64(want) || d["error"] != http.StatusText(want)) {
+	message := http.StatusText(want)
+	if want == 400 && strings.HasSuffix(path, "network=missing") {
+		message = "Unknown network"
+	}
+	if want == 400 && path == "abi/decode" && body == "{}" {
+		message = "Unsupported ARC-4 signature or argument mismatch"
+	}
+	if want >= 400 && (d["code"] != float64(want) || d["error"] != message) {
 		t.Fatalf("bad error envelope %v", d)
 	}
 	return d, w.Header()
@@ -137,3 +144,20 @@ func TestAPIDashboardFallback(t *testing.T) {
 		apiRequest(t, h, "GET", "dashboard", "", 503)
 	})
 }
+
+// Exercise the external JSON field names after conversion to owned response types.
+func wireResult(value any, err error) (ledger.Record, int) {
+	if err != nil {
+		return nil, api.Status(err)
+	}
+	data, e := json.Marshal(value)
+	if e != nil {
+		panic(e)
+	}
+	var record ledger.Record
+	if e = json.Unmarshal(data, &record); e != nil {
+		panic(e)
+	}
+	return record, api.Status(err)
+}
+func lookupStatus(value ledger.Record, err error) (ledger.Record, int) { return value, api.Status(err) }

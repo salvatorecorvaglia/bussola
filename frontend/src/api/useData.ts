@@ -1,11 +1,8 @@
 import { useEffect, useRef, useState } from "react";
+import { acceptsRound } from "./freshness.ts";
 import { subscribe } from "./live.ts";
-import {
-	ApiFailure,
-	execute,
-	type RequestSpec,
-	type StreamSpec,
-} from "./transport.ts";
+import { requestLifecycle } from "./requestLifecycle.ts";
+import { ApiFailure, type RequestSpec, type StreamSpec } from "./transport.ts";
 import { onVisibility } from "./visibility.ts";
 export function useData<T extends object>(
 	{ url, body, validate }: RequestSpec<T>,
@@ -19,7 +16,7 @@ export function useData<T extends object>(
 		[error, setError] = useState(""),
 		refresh = useRef<() => void>(() => {});
 	const [status, setStatus] = useState<number>();
-	const initialized = useRef(false);
+	const accepted = useRef<{ url: string; round?: bigint }>(undefined);
 	const validateEvent = stream?.validate;
 	const streamURL = stream?.streamURL;
 	useEffect(() => {
@@ -28,44 +25,50 @@ export function useData<T extends object>(
 			stop();
 			if (document.hidden) return;
 			const ctrl = new AbortController();
-			let busy = false,
-				version = 0;
 			function receive(value: T) {
-				if (!ctrl.signal.aborted) {
-					setStatus(undefined);
-					version++;
-					setData(value);
-					setLoading(false);
-					setUpdated(new Date());
-					setError("");
-				}
-			}
-			async function load() {
-				if (busy || ctrl.signal.aborted) return;
-				busy = true;
-				setLoading(true);
-				if (!version) setError("");
-				const before = version;
-				try {
-					const value = await execute<T>({ url, body, validate }, ctrl.signal);
-					if (before === version) receive(value);
-				} catch (e) {
-					if (!ctrl.signal.aborted && before === version) {
-						setStatus(e instanceof ApiFailure ? e.status : undefined);
-						setError(e instanceof Error ? e.message : "Request failed");
+				if (streamURL || paused) {
+					if (
+						!acceptsRound(
+							accepted.current?.url === url
+								? accepted.current.round
+								: undefined,
+							value,
+						)
+					) {
+						setError("Older network data ignored");
+						return;
 					}
-				} finally {
-					busy = false;
-					if (!ctrl.signal.aborted) setLoading(false);
+					accepted.current = {
+						url,
+						round:
+							"round" in value && typeof value.round === "string"
+								? BigInt(value.round)
+								: undefined,
+					};
 				}
+				setStatus(undefined);
+
+				setData(value);
+				setLoading(false);
+				setUpdated(new Date());
+				setError("");
 			}
+
+			const { load, accept } = requestLifecycle(
+				{ url, body, validate },
+				ctrl.signal,
+				receive,
+				setLoading,
+				setError,
+				setStatus,
+			);
 			refresh.current = load;
 			const close = streamURL
 				? subscribe<T>(
 						streamURL,
 						(event) => {
 							if (!validateEvent?.(event)) throw new ApiFailure(502);
-							receive(event);
+							accept(event);
 						},
 						() => {
 							setLoading(false);
@@ -75,9 +78,9 @@ export function useData<T extends object>(
 						setMode,
 					)
 				: undefined;
-			if (!streamURL && (!paused || !initialized.current)) load();
+			if (!streamURL && (!paused || accepted.current?.url !== url)) load();
 			else if (paused) setLoading(false);
-			initialized.current = true;
+
 			stop = () => {
 				refresh.current = () => {};
 				ctrl.abort();

@@ -1,12 +1,31 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import type * as api from "../../api/generated.ts";
-import { networkQuery } from "../../api/transport.ts";
-import { Ref } from "../../components/ledger/Reference.tsx";
+import { resourcePath } from "../../app/routes.tsx";
+import { LedgerReference } from "../../components/ledger/Reference.tsx";
 import { Button, EmptyState } from "../../components/ui/Controls.tsx";
-import { amount, utcTime } from "../../utils/format.ts";
-import { operations } from "../../utils/operations.ts";
+import { amount, timestampISO, utcTime } from "../../utils/format.ts";
+import { operation, resource } from "../../utils/operations.ts";
 
+function TransactionLabel({
+	transaction,
+	network,
+}: {
+	transaction: api.Transaction;
+	network: api.Network;
+}) {
+	const ref = resource(transaction);
+	return (
+		<span>
+			{operation(transaction)}{" "}
+			{ref?.id && BigInt(ref.id) > 0n && (
+				<Link to={resourcePath(ref.kind, ref.id, network)}>
+					{ref.label} #{ref.id}
+				</Link>
+			)}
+		</span>
+	);
+}
 export function ActivityFeed({
 	data,
 	network,
@@ -52,7 +71,7 @@ export function ActivityFeed({
 						<li key={t.round}>
 							<Link
 								className="block-line"
-								to={`/block/${t.round}${networkQuery(network)}`}
+								to={resourcePath("block", t.round, network)}
 							>
 								<span>#{amount(t.round, 0)}</span>
 								<span className="volume" aria-hidden="true">
@@ -61,22 +80,30 @@ export function ActivityFeed({
 									/>
 								</span>
 								<span>{t.count ?? "—"} total</span>
-								<time>{utcTime(t.timestamp)} UTC</time>
+								<time
+									dateTime={timestampISO(t.timestamp)}
+									title={timestampISO(t.timestamp)}
+								>
+									{utcTime(t.timestamp)} UTC
+								</time>
 							</Link>
 						</li>
 					) : (
 						<li className="tx-line" key={t.id}>
+							<TransactionLabel transaction={t} network={network} />
+							<LedgerReference
+								id={t.id ?? ""}
+								to={resourcePath("tx", t.id ?? "")}
+							/>
 							<span>
-								{t.operation || operations[t["tx-type"]] || t["tx-type"]}
-							</span>
-							<Ref id={t.id ?? ""} to={`/tx/${t.id}`} />
-							<span>
-								From <Ref id={t.sender} to={`/address/${t.sender}`} />
+								From{" "}
+								<LedgerReference
+									id={t.sender}
+									to={resourcePath("address", t.sender)}
+								/>
 							</span>
 							{t["confirmed-round"] && (
-								<Link
-									to={`/block/${t["confirmed-round"]}${networkQuery(network)}`}
-								>
+								<Link to={resourcePath("block", t["confirmed-round"], network)}>
 									#{t["confirmed-round"]}
 								</Link>
 							)}

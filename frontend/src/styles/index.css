@@ -2,3 +2,6 @@
 @import "./tokens.css";
 @import "./base.css";
 @import "./components.css";
+@import "./dashboard.css";
+@import "./inspector.css";
+@import "./transactions.css";

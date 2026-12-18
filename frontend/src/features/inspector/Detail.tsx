@@ -1,17 +1,16 @@
 import { Link } from "react-router-dom";
 import type * as api from "../../api/generated.ts";
-import { networkQuery } from "../../api/transport.ts";
 import { useData } from "../../api/useData.ts";
-import { type Kind, resources } from "../../app/routes.tsx";
-import { Ref } from "../../components/ledger/Reference.tsx";
-import { Table } from "../../components/ledger/TransactionTable.tsx";
+import { type Kind, resourcePath, resources } from "../../app/routes.tsx";
+import { LedgerReference } from "../../components/ledger/Reference.tsx";
+import { TransactionTable } from "../../components/ledger/TransactionTable.tsx";
 import { DataState } from "../../components/ui/DataState.tsx";
 import { amount, target } from "../../utils/format.ts";
 import { Account } from "../account/Account.tsx";
 import { Search } from "../search/Search.tsx";
 import { Fields } from "./Fields.tsx";
 import { Raw } from "./Raw.tsx";
-import { Tree } from "./Tree.tsx";
+import { TransactionTree } from "./Tree.tsx";
 
 function transactionCount(rows: api.Transaction[]): number {
 	return rows.reduce(
@@ -42,13 +41,16 @@ export function Detail({
 		| api.AssetResult
 		| api.ApplicationResult
 	>(resources[kind](id, network));
-	const transactions = ("transactions" in d ? d.transactions : null) ?? [];
+	const transactions =
+		((kind === "block" || kind === "group") && "transactions" in d
+			? d.transactions
+			: null) ?? [];
 	const obj =
-		"transaction" in d && d.transaction
+		kind === "tx" && "transaction" in d && d.transaction
 			? d.transaction
-			: "application" in d && d.application
+			: kind === "app" && "application" in d && d.application
 				? d.application
-				: "asset" in d && d.asset
+				: kind === "asset" && "asset" in d && d.asset
 					? {
 							...d.asset,
 							supply: amount(d.asset.params?.total, +d.asset.params?.decimals),
@@ -58,7 +60,7 @@ export function Detail({
 		<>
 			<Search network={network} />
 			<h1 className="record-title">
-				{kind} <Ref id={id} />
+				{kind} <LedgerReference id={id} />
 			</h1>
 			{error ? (
 				<DataState
@@ -74,12 +76,17 @@ export function Detail({
 			) : (
 				<>
 					<section>
-						{"transaction" in d && d.transaction ? (
-							<Tree t={d.transaction} />
+						{kind === "group" && "orderUnknown" in d && d.orderUnknown && (
+							<p role="status">
+								Transaction order unavailable. Showing provider order.
+							</p>
+						)}
+						{kind === "tx" && "transaction" in d && d.transaction ? (
+							<TransactionTree t={d.transaction} />
 						) : kind === "group" ? (
-							transactions.map((t) => <Tree key={t.id} t={t} />)
+							transactions.map((t) => <TransactionTree key={t.id} t={t} />)
 						) : (
-							<Fields obj={obj} />
+							<Fields obj={obj} context={kind} />
 						)}
 					</section>
 					{kind === "address" && <Account id={id} network={network} />}
@@ -92,7 +99,7 @@ export function Detail({
 										target(String(BigInt(id) + n)) === "number" && (
 											<Link
 												key={String(n)}
-												to={`/block/${BigInt(id) + n}${networkQuery(network)}`}
+												to={resourcePath("block", BigInt(id) + n, network)}
 											>
 												{n < 0 ? "Previous" : "Next"}
 											</Link>
@@ -106,7 +113,7 @@ export function Detail({
 								{transactionCount(transactions)} total including inner
 								transactions
 							</small>
-							<Table rows={transactions} />
+							<TransactionTable rows={transactions} />
 						</>
 					)}
 					<Raw data={d} />

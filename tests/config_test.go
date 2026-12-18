@@ -125,3 +125,11 @@ func TestConfigABIFile(t *testing.T) {
 		t.Fatal("wrong ABI mapping")
 	}
 }
+
+func TestOrphanFallback(t *testing.T) {
+	cleanConfig(t)
+	t.Setenv("MAINNET_INDEXER_FALLBACK_TOKEN", "unused")
+	if _, err := config.Load(); err == nil {
+		t.Fatal("missing fallback URL")
+	}
+}

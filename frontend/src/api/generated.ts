@@ -6,7 +6,8 @@ export type UInt = string;
 export type Address = string;
 export type TxID = string;
 export type GroupID = string;
-export type Filter = "pay" | "axfer" | "appl" | "acfg" | "keyreg" | "afrz";
+export type Filter =
+	"pay" | "axfer" | "appl" | "acfg" | "keyreg" | "afrz" | "stpf" | "hb";
 export type Health = { ok: boolean };
 export type Readiness = { ready: boolean; network: Network };
 export type Networks = { networks: Array<Network> };
@@ -35,6 +36,9 @@ export type Transaction = {
 		"application-id"?: UInt;
 		"application-args"?: Array<Text>;
 	};
+	"created-application-index"?: UInt;
+	"created-asset-index"?: UInt;
+	"asset-config-transaction"?: { "asset-id"?: UInt };
 };
 export type Block = {
 	round: UInt;
@@ -89,24 +93,27 @@ export type Application = {
 export type ApplicationResult = { application: Application };
 export type AssetResult = { asset: Asset };
 export type TransactionResult = { transaction: TopTransaction };
-export type Group = { transactions: Array<TopTransaction> };
+export type Group = {
+	transactions: Array<TopTransaction>;
+	orderUnknown?: boolean;
+};
 export type TransactionPage = {
-	transactions?: Array<TopTransaction> | null;
+	transactions: Array<TopTransaction> | null;
 	"next-token"?: string;
 	"current-round"?: UInt;
 };
 export type HoldingPage = {
-	assets?: Array<Holding> | null;
+	assets: Array<Holding> | null;
 	"next-token"?: string;
 	"current-round"?: UInt;
 };
 export type AssetPage = {
-	assets?: Array<Asset> | null;
+	assets: Array<Asset> | null;
 	"next-token"?: string;
 	"current-round"?: UInt;
 };
 export type ApplicationPage = {
-	applications?: Array<Application> | null;
+	applications: Array<Application> | null;
 	"next-token"?: string;
 	"current-round"?: UInt;
 };
@@ -119,7 +126,21 @@ export const filterValues = [
 	"acfg",
 	"keyreg",
 	"afrz",
+	"stpf",
+	"hb",
 ] as const;
+function validTimestamp(value: string) {
+	if (
+		!/^\d{4}-\d\d-\d\dT(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/i.test(
+			value,
+		) ||
+		!Number.isFinite(Date.parse(value))
+	)
+		return false;
+	return new Date(value.slice(0, 10))
+		.toISOString()
+		.startsWith(value.slice(0, 10));
+}
 function isObject(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -162,7 +183,9 @@ export function validFilter(value: unknown, depth = 0): value is Filter {
 	return (
 		depth <= 80 &&
 		typeof value === "string" &&
-		["pay", "axfer", "appl", "acfg", "keyreg", "afrz"].includes(value)
+		["pay", "axfer", "appl", "acfg", "keyreg", "afrz", "stpf", "hb"].includes(
+			value,
+		)
 	);
 }
 export function validHealth(value: unknown, depth = 0): value is Health {
@@ -181,6 +204,7 @@ export function validNetworks(value: unknown, depth = 0): value is Networks {
 		depth <= 80 &&
 		isObject(value) &&
 		Array.isArray(value.networks) &&
+		value.networks.length >= 1 &&
 		value.networks.every((item) => validNetwork(item, depth + 1))
 	);
 }
@@ -188,7 +212,10 @@ export function validApiError(value: unknown, depth = 0): value is ApiError {
 	return (
 		depth <= 80 &&
 		isObject(value) &&
+		typeof value.code === "number" &&
 		Number.isInteger(value.code) &&
+		value.code >= 400 &&
+		value.code <= 599 &&
 		typeof value.error === "string"
 	);
 }
@@ -275,7 +302,15 @@ export function validTransaction(
 					) &&
 						value["application-transaction"]["application-args"].every((item) =>
 							validText(item, depth + 1),
-						)))))
+						))))) &&
+		(value["created-application-index"] === undefined ||
+			validUInt(value["created-application-index"], depth + 1)) &&
+		(value["created-asset-index"] === undefined ||
+			validUInt(value["created-asset-index"], depth + 1)) &&
+		(value["asset-config-transaction"] === undefined ||
+			(isObject(value["asset-config-transaction"]) &&
+				(value["asset-config-transaction"]["asset-id"] === undefined ||
+					validUInt(value["asset-config-transaction"]["asset-id"], depth + 1))))
 	);
 }
 export function validBlock(value: unknown, depth = 0): value is Block {
@@ -319,7 +354,8 @@ export function validDashboard(value: unknown, depth = 0): value is Dashboard {
 			value.transactions === null) &&
 		(value.stale === undefined || typeof value.stale === "boolean") &&
 		(value.degraded === undefined || typeof value.degraded === "boolean") &&
-		(value.asOf === undefined || typeof value.asOf === "string") &&
+		(value.asOf === undefined ||
+			(typeof value.asOf === "string" && validTimestamp(value.asOf))) &&
 		(value.warning === undefined || typeof value.warning === "string") &&
 		(value.warnings === undefined ||
 			(Array.isArray(value.warnings) &&
@@ -419,7 +455,10 @@ export function validGroup(value: unknown, depth = 0): value is Group {
 		depth <= 80 &&
 		isObject(value) &&
 		Array.isArray(value.transactions) &&
-		value.transactions.every((item) => validTopTransaction(item, depth + 1))
+		value.transactions.length >= 1 &&
+		value.transactions.every((item) => validTopTransaction(item, depth + 1)) &&
+		(value.orderUnknown === undefined ||
+			typeof value.orderUnknown === "boolean")
 	);
 }
 export function validTransactionPage(
@@ -429,14 +468,14 @@ export function validTransactionPage(
 	return (
 		depth <= 80 &&
 		isObject(value) &&
-		(value.transactions === undefined ||
-			(Array.isArray(value.transactions) &&
-				value.transactions.every((item) =>
-					validTopTransaction(item, depth + 1),
-				)) ||
+		((Array.isArray(value.transactions) &&
+			value.transactions.every((item) =>
+				validTopTransaction(item, depth + 1),
+			)) ||
 			value.transactions === null) &&
 		(value["next-token"] === undefined ||
-			typeof value["next-token"] === "string") &&
+			(typeof value["next-token"] === "string" &&
+				new TextEncoder().encode(value["next-token"]).length <= 2048)) &&
 		(value["current-round"] === undefined ||
 			validUInt(value["current-round"], depth + 1))
 	);
@@ -448,12 +487,12 @@ export function validHoldingPage(
 	return (
 		depth <= 80 &&
 		isObject(value) &&
-		(value.assets === undefined ||
-			(Array.isArray(value.assets) &&
-				value.assets.every((item) => validHolding(item, depth + 1))) ||
+		((Array.isArray(value.assets) &&
+			value.assets.every((item) => validHolding(item, depth + 1))) ||
 			value.assets === null) &&
 		(value["next-token"] === undefined ||
-			typeof value["next-token"] === "string") &&
+			(typeof value["next-token"] === "string" &&
+				new TextEncoder().encode(value["next-token"]).length <= 2048)) &&
 		(value["current-round"] === undefined ||
 			validUInt(value["current-round"], depth + 1))
 	);
@@ -462,12 +501,12 @@ export function validAssetPage(value: unknown, depth = 0): value is AssetPage {
 	return (
 		depth <= 80 &&
 		isObject(value) &&
-		(value.assets === undefined ||
-			(Array.isArray(value.assets) &&
-				value.assets.every((item) => validAsset(item, depth + 1))) ||
+		((Array.isArray(value.assets) &&
+			value.assets.every((item) => validAsset(item, depth + 1))) ||
 			value.assets === null) &&
 		(value["next-token"] === undefined ||
-			typeof value["next-token"] === "string") &&
+			(typeof value["next-token"] === "string" &&
+				new TextEncoder().encode(value["next-token"]).length <= 2048)) &&
 		(value["current-round"] === undefined ||
 			validUInt(value["current-round"], depth + 1))
 	);
@@ -479,14 +518,12 @@ export function validApplicationPage(
 	return (
 		depth <= 80 &&
 		isObject(value) &&
-		(value.applications === undefined ||
-			(Array.isArray(value.applications) &&
-				value.applications.every((item) =>
-					validApplication(item, depth + 1),
-				)) ||
+		((Array.isArray(value.applications) &&
+			value.applications.every((item) => validApplication(item, depth + 1))) ||
 			value.applications === null) &&
 		(value["next-token"] === undefined ||
-			typeof value["next-token"] === "string") &&
+			(typeof value["next-token"] === "string" &&
+				new TextEncoder().encode(value["next-token"]).length <= 2048)) &&
 		(value["current-round"] === undefined ||
 			validUInt(value["current-round"], depth + 1))
 	);

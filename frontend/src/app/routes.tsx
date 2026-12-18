@@ -1,5 +1,6 @@
 import { matchPath } from "react-router-dom";
 import * as api from "../api/generated.ts";
+import { networkQuery } from "../api/transport.ts";
 export const resources = {
 	address: (address: string, network: api.Network) =>
 		api.account({ address, network }),
@@ -12,6 +13,13 @@ export const resources = {
 		api.group({ groupId, network }),
 };
 export type Kind = keyof typeof resources;
+export function resourcePath(
+	kind: Kind,
+	id: string | bigint,
+	network?: api.Network,
+) {
+	return `/${kind}/${encodeURIComponent(String(id))}${network ? networkQuery(network) : ""}`;
+}
 export function isKind(k: string): k is Kind {
 	return Object.hasOwn(resources, k);
 }

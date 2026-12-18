@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { type Network, resolve } from "../../api/generated.ts";
-import { execute, networkQuery } from "../../api/transport.ts";
+import { execute } from "../../api/transport.ts";
+import { resourcePath } from "../../app/routes.tsx";
 import { Button } from "../../components/ui/Controls.tsx";
 import { target } from "../../utils/format.ts";
 export function Search({
@@ -61,14 +62,14 @@ export function Search({
 							ctrl.signal,
 						);
 						if (!ctrl.signal.aborted)
-							go(`/address/${a.address}${networkQuery(network)}`);
+							go(resourcePath("address", a.address, network));
 					} catch {
 						if (!ctrl.signal.aborted)
 							setError("Name could not be resolved on this network");
 					} finally {
 						if (!ctrl.signal.aborted) setResolving(false);
 					}
-				} else go(`/${kind}/${id.toUpperCase()}${networkQuery(network)}`);
+				} else go(resourcePath(kind, id.toUpperCase(), network));
 			}}
 		>
 			<div className="search">
@@ -106,13 +107,27 @@ export function Search({
 				)}
 			</div>
 			{kind === "number" && (
-				<nav>
+				<nav aria-label="Resource choices">
 					Open {id} as{" "}
-					{["block", "asset", "app"].map((k) => (
+					{(["block", "asset", "app"] as const).map((k) => (
 						<Link
+							onKeyDown={(event) => {
+								if (event.key !== "ArrowRight" && event.key !== "ArrowLeft")
+									return;
+								event.preventDefault();
+								const links =
+									event.currentTarget.parentElement?.querySelectorAll("a");
+								if (links)
+									links[
+										(Array.from(links).indexOf(event.currentTarget) +
+											(event.key === "ArrowRight" ? 1 : -1) +
+											links.length) %
+											links.length
+									].focus();
+							}}
 							ref={k === "block" ? first : undefined}
 							key={k}
-							to={`/${k}/${BigInt(id)}${networkQuery(network)}`}
+							to={resourcePath(k, BigInt(id), network)}
 						>
 							{k}
 						</Link>

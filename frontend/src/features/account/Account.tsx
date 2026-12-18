@@ -1,8 +1,8 @@
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import * as api from "../../api/generated.ts";
-import { networkQuery } from "../../api/transport.ts";
 import { useData } from "../../api/useData.ts";
-import { Table } from "../../components/ledger/TransactionTable.tsx";
+import { resourcePath } from "../../app/routes.tsx";
+import { TransactionTable } from "../../components/ledger/TransactionTable.tsx";
 import { Badge, Button, EmptyState } from "../../components/ui/Controls.tsx";
 import { DataState } from "../../components/ui/DataState.tsx";
 import { amount } from "../../utils/format.ts";
@@ -21,6 +21,60 @@ const tabs = [
 ] as const;
 type Tab = (typeof tabs)[number];
 
+type Page =
+	api.TransactionPage | api.HoldingPage | api.AssetPage | api.ApplicationPage;
+function Collection({
+	d,
+	id,
+	tab,
+	network,
+}: {
+	d: Partial<Page>;
+	id: string;
+	tab: Tab;
+	network: api.Network;
+}) {
+	const rows =
+		(tab === "created-applications"
+			? "applications" in d
+				? d.applications
+				: []
+			: "assets" in d
+				? d.assets
+				: []) ?? [];
+	return (
+		<>
+			{tab === "transactions" ? (
+				<TransactionTable
+					rows={"transactions" in d ? (d.transactions ?? []) : []}
+				/>
+			) : (
+				<section>
+					{rows.map((a) => {
+						const app = "id" in a;
+						const key = app ? a.id : "index" in a ? a.index : a["asset-id"];
+						const p = app ? undefined : a.params;
+						const balance = "amount" in a ? a.amount : undefined;
+						return (
+							<p key={key}>
+								<Link to={resourcePath(app ? "app" : "asset", key, network)}>
+									{key} {p?.name}
+								</Link>{" "}
+								{balance != null &&
+									(p?.decimals != null
+										? amount(balance, +p.decimals)
+										: `${balance} base units (metadata unavailable)`)}{" "}
+								{p?.["unit-name"]}{" "}
+								{a.params?.creator === id && <Badge>Creator</Badge>}
+							</p>
+						);
+					})}
+					{!rows.length && <EmptyState />}
+				</section>
+			)}
+		</>
+	);
+}
 function History({
 	network,
 	id,
@@ -41,14 +95,7 @@ function History({
 		tab === "transactions"
 			? api.history({ ...params, type: type || undefined })
 			: collections[tab](params);
-	const {
-		data: d,
-		error,
-		state,
-		reload,
-	} = useData<
-		api.TransactionPage | api.HoldingPage | api.AssetPage | api.ApplicationPage
-	>(spec);
+	const { data: d, error, state, reload } = useData<Page>(spec);
 	if (state === "loading" || error)
 		return (
 			<>
@@ -60,40 +107,11 @@ function History({
 				)}
 			</>
 		);
-	const rows =
-		("assets" in d ? d.assets : "applications" in d ? d.applications : []) ??
-		[];
+	const repeated = !!d["next-token"] && cursors.includes(d["next-token"]);
 	return (
 		<>
 			<small role="status">Page {cursors.length + 1}</small>
-			{tab === "transactions" ? (
-				<Table rows={"transactions" in d ? (d.transactions ?? []) : []} />
-			) : (
-				<section>
-					{rows.map((a) => {
-						const app = "id" in a;
-						const key = app ? a.id : "index" in a ? a.index : a["asset-id"];
-						const p = app ? undefined : a.params;
-						const balance = "amount" in a ? a.amount : undefined;
-						return (
-							<p key={key}>
-								<Link
-									to={(app ? "/app/" : "/asset/") + key + networkQuery(network)}
-								>
-									{key} {p?.name}
-								</Link>{" "}
-								{balance != null &&
-									(p?.decimals != null
-										? amount(balance, +p.decimals)
-										: `${balance} base units`)}{" "}
-								{p?.["unit-name"]}{" "}
-								{a.params?.creator === id && <Badge>Creator</Badge>}
-							</p>
-						);
-					})}
-					{!rows.length && <EmptyState />}
-				</section>
-			)}
+			<Collection d={d} id={id} tab={tab} network={network} />
 			<Button
 				type="button"
 				disabled={state === "refreshing" || !cursors.length}
@@ -103,14 +121,22 @@ function History({
 			</Button>
 			<Button
 				type="button"
-				disabled={state === "refreshing" || !d["next-token"]}
+				disabled={state === "refreshing" || !d["next-token"] || repeated}
 				onClick={() => {
 					const next = d["next-token"];
-					if (next) onPage([...cursors, next]);
+					if (next && !repeated) onPage([...cursors, next]);
 				}}
 			>
 				Next
 			</Button>
+			{repeated && (
+				<p role="alert">
+					Repeated page token.{" "}
+					<Button type="button" onClick={() => onPage([])}>
+						Restart history
+					</Button>
+				</p>
+			)}
 		</>
 	);
 }
@@ -118,11 +144,20 @@ export function Account({ id, network }: { id: string; network: api.Network }) {
 	const location = useLocation(),
 		navigate = useNavigate();
 	const view = location.state?.account;
-	const tab = tabs.find((value) => value === view?.tab) ?? "transactions";
-	const type = api.filterValues.find((value) => value === view?.type) ?? "";
-	const pages: string[] = Array.isArray(view?.pages) ? view.pages : [];
+	const query = new URLSearchParams(location.search);
+	const tab =
+		tabs.find((value) => value === query.get("tab")) ?? "transactions";
+	const type =
+		api.filterValues.find((value) => value === query.get("type")) ?? "";
+	const pages: string[] =
+		view?.tab === tab && view?.type === type && Array.isArray(view?.pages)
+			? view.pages
+			: [];
 	function change(tab: Tab, type: string = "", pages: string[] = []) {
-		navigate(location.pathname + location.search, {
+		query.set("tab", tab);
+		if (type) query.set("type", type);
+		else query.delete("type");
+		navigate(`${location.pathname}?${query}`, {
 			replace: true,
 			state: { account: { tab, type, pages } },
 		});

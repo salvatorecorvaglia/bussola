@@ -65,7 +65,7 @@ function guard(schema, value = "value", depth = "depth") {
 		);
 	switch (schema.type) {
 		case "array":
-			return `Array.isArray(${value})&&${value}.every(item=>${guard(schema.items, "item", depth)})`;
+			return `Array.isArray(${value})${schema.minItems != null ? `&&${value}.length>=${schema.minItems}` : ""}&&${value}.every(item=>${guard(schema.items, "item", depth)})`;
 		case "object": {
 			const checks = [`isObject(${value})`];
 			for (const [key, property] of Object.entries(schema.properties)) {
@@ -85,12 +85,19 @@ function guard(schema, value = "value", depth = "depth") {
 		case "string":
 			return (
 				`typeof ${value}==="string"` +
+				(schema.maxLength != null
+					? "&&new TextEncoder().encode(" +
+						value +
+						").length<=" +
+						schema.maxLength
+					: "") +
+				(schema.format === "date-time" ? `&&validTimestamp(${value})` : "") +
 				(schema.pattern ? `&&/${schema.pattern}/.test(${value})` : "")
 			);
 		case "number":
-			return `typeof ${value}==="number"&&Number.isFinite(${value})`;
 		case "integer":
-			return `Number.isInteger(${value})`;
+			return `typeof ${value}==="number"&&${schema.type === "integer" ? "Number.isInteger" : "Number.isFinite"}(${value})${schema.minimum != null ? `&&${value}>=${schema.minimum}` : ""}${schema.maximum != null ? `&&${value}<=${schema.maximum}` : ""}`;
+
 		case "boolean":
 			return `typeof ${value}==="boolean"`;
 		case "null":
@@ -99,6 +106,10 @@ function guard(schema, value = "value", depth = "depth") {
 			throw Error(quote(schema));
 	}
 }
+lines.push(String.raw`function validTimestamp(value:string){
+if(!/^\d{4}-\d\d-\d\dT(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/i.test(value)||!Number.isFinite(Date.parse(value)))return false;
+return new Date(value.slice(0,10)).toISOString().startsWith(value.slice(0,10))
+}`);
 lines.push(
 	'function isObject(value:unknown):value is Record<string,unknown>{return typeof value==="object"&&value!==null&&!Array.isArray(value)}',
 );

@@ -1159,7 +1159,9 @@
           "appl",
           "acfg",
           "keyreg",
-          "afrz"
+          "afrz",
+          "stpf",
+          "hb"
         ]
       },
       "Health": {
@@ -1348,6 +1350,20 @@
                 }
               }
             }
+          },
+          "created-application-index": {
+            "$ref": "#/components/schemas/UInt"
+          },
+          "created-asset-index": {
+            "$ref": "#/components/schemas/UInt"
+          },
+          "asset-config-transaction": {
+            "type": "object",
+            "properties": {
+              "asset-id": {
+                "$ref": "#/components/schemas/UInt"
+              }
+            }
           }
         },
         "required": [
@@ -1467,7 +1483,8 @@
         "required": [
           "round",
           "stake"
-        ]
+        ],
+        "description": "Partial results may include warnings or degraded=true. During outages a complete snapshot may be returned with stale=true and asOf for up to 30 seconds. Otherwise HTTP fails or SSE emits unavailable."
       },
       "Account": {
         "type": "object",
@@ -1629,6 +1646,9 @@
               "$ref": "#/components/schemas/TopTransaction"
             },
             "minItems": 1
+          },
+          "orderUnknown": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -1652,12 +1672,16 @@
             ]
           },
           "next-token": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 2048
           },
           "current-round": {
             "$ref": "#/components/schemas/UInt"
           }
-        }
+        },
+        "required": [
+          "transactions"
+        ]
       },
       "HoldingPage": {
         "type": "object",
@@ -1676,12 +1700,16 @@
             ]
           },
           "next-token": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 2048
           },
           "current-round": {
             "$ref": "#/components/schemas/UInt"
           }
-        }
+        },
+        "required": [
+          "assets"
+        ]
       },
       "AssetPage": {
         "type": "object",
@@ -1700,12 +1728,16 @@
             ]
           },
           "next-token": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 2048
           },
           "current-round": {
             "$ref": "#/components/schemas/UInt"
           }
-        }
+        },
+        "required": [
+          "assets"
+        ]
       },
       "ApplicationPage": {
         "type": "object",
@@ -1724,12 +1756,16 @@
             ]
           },
           "next-token": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 2048
           },
           "current-round": {
             "$ref": "#/components/schemas/UInt"
           }
-        }
+        },
+        "required": [
+          "applications"
+        ]
       },
       "TopTransaction": {
         "allOf": [

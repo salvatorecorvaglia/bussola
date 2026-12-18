@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { Button } from "../../components/ui/Controls.tsx";
-export function Ref({ id, to }: { id: string; to?: string }) {
+export function LedgerReference({ id, to }: { id: string; to?: string }) {
 	const { search } = useLocation();
 	const [msg, set] = useState("⧉");
 	useEffect(() => {

@@ -24,8 +24,11 @@ export function App() {
 		document.title = [kind, id, network ?? requested, "Bussola"]
 			.filter(Boolean)
 			.join(" · ");
-		if (network && explicit === null) go(pathname + net, { replace: true });
-	}, [explicit, net, pathname, go, network, kind, id, requested]);
+		if (network && explicit === null)
+			go(pathname + net + (search ? `&${search.slice(1)}` : ""), {
+				replace: true,
+			});
+	}, [explicit, search, net, pathname, go, network, kind, id, requested]);
 	if (!network && explicit !== null && enabled.length)
 		return (
 			<main>
@@ -62,7 +65,12 @@ export function App() {
 							value={network}
 							onChange={(e) => {
 								preference("network", e.target.value);
-								go(`/?network=${e.target.value}`);
+								// The browser URL can advance before React commits the next route.
+								const destination = new URL(window.location.href);
+								destination.searchParams.set("network", e.target.value);
+								go(
+									destination.pathname + destination.search + destination.hash,
+								);
 							}}
 						>
 							{enabled.map((n) => (

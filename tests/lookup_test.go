@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
+	"time"
 )
 
 func TestAccountPagination(t *testing.T) {
@@ -84,7 +85,7 @@ func TestAssetEnrichment(t *testing.T) {
 			return nil, 404
 		}
 	})
-	d, c := explorer.New(source, "mainnet", nil).Lookup(t.Context(), explorer.Lookup{Resource: "accounts", ID: zeroAddress, Collection: "assets"})
+	d, c := lookupStatus(explorer.New(source, "mainnet", nil).Lookup(t.Context(), explorer.Lookup{Resource: "accounts", ID: zeroAddress, Collection: "assets"}))
 	rows := ledger.List(d["assets"])
 	if c != 200 || len(rows) != 3 || first.Load() != 1 || second.Load() != 1 {
 		t.Fatalf("status %d rows=%v requests=%d/%d", c, rows, first.Load(), second.Load())
@@ -123,7 +124,7 @@ func TestAssetEnrichmentCancellation(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		done := make(chan int, 1)
 		go func() {
-			_, c := svc.Lookup(ctx, explorer.Lookup{Resource: "accounts", ID: zeroAddress, Collection: "assets"})
+			_, c := lookupStatus(svc.Lookup(ctx, explorer.Lookup{Resource: "accounts", ID: zeroAddress, Collection: "assets"}))
 			done <- c
 		}()
 		synctest.Wait()
@@ -141,7 +142,7 @@ func TestTransactionGroups(t *testing.T) {
 	raw := []byte(strings.Repeat("\xfb\xff", 16))
 	id := base64.RawURLEncoding.EncodeToString(raw)
 	group := base64.StdEncoding.EncodeToString(raw)
-	for name, want := range map[string]int{"sorted": 200, "empty": 404, "mixed": 502, "unavailable": 503} {
+	for name, want := range map[string]int{"missing": 200, "sorted": 200, "empty": 404, "mixed": 502, "unavailable": 503} {
 		t.Run(name, func(t *testing.T) {
 			svc := dashboardService(func(_ context.Context, path string) (ledger.Record, int) {
 				if path != "/v2/transactions?group-id="+url.QueryEscape(group) {
@@ -157,12 +158,15 @@ func TestTransactionGroups(t *testing.T) {
 				for i, offset := range []string{"10", "2", "2"} {
 					rows = append(rows, ledger.Record{"id": strconv.Itoa(i), "group": group, "intra-round-offset": offset, "tx-type": "pay"})
 				}
+				if name == "missing" {
+					delete(ledger.Object(rows[1]), "intra-round-offset")
+				}
 				if name == "mixed" {
 					ledger.Object(rows[1])["group"] = "other"
 				}
 				return ledger.Record{"transactions": rows}, 200
 			})
-			d, c := svc.Lookup(t.Context(), explorer.Lookup{Resource: "groups", ID: id})
+			d, c := lookupStatus(svc.Lookup(t.Context(), explorer.Lookup{Resource: "groups", ID: id}))
 			if c != want {
 				t.Fatalf("got %d want %d", c, want)
 			}
@@ -175,6 +179,12 @@ func TestTransactionGroups(t *testing.T) {
 			rows := ledger.List(d["transactions"])
 			if len(rows) != 3 {
 				t.Fatalf("wrong group length %d", len(rows))
+			}
+			if name == "missing" {
+				if d["orderUnknown"] != true || ledger.Object(rows[0])["id"] != "0" {
+					t.Fatal(d)
+				}
+				return
 			}
 			for i, wantID := range []string{"1", "2", "0"} {
 				row := ledger.Object(rows[i])
@@ -201,10 +211,53 @@ func TestNameResolution(t *testing.T) {
 				}
 				return ledger.Record{"name": "sub.name.algo", "state": "owned", "depositAccount": tc.address, "expired": tc.expired}, tc.status
 			}), "mainnet", nil)
-			d, c := svc.Lookup(t.Context(), explorer.Lookup{Resource: "nfd", ID: "sub.name.algo"})
+			d, c := lookupStatus(svc.Lookup(t.Context(), explorer.Lookup{Resource: "nfd", ID: "sub.name.algo"}))
 			if c != tc.want || (c == 200 && d["address"] != zeroAddress) || (c != 200 && d != nil) {
 				t.Fatalf("got %d %v", c, d)
 			}
 		})
 	}
+}
+
+func TestMetadataBudgetIsShared(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var calls atomic.Int32
+		release := make(chan struct{})
+		service := dashboardService(func(ctx context.Context, path string) (ledger.Record, int) {
+			if strings.HasPrefix(path, "/v2/accounts/") {
+				var rows []any
+				for i := range 25 {
+					rows = append(rows, ledger.Record{"amount": "42", "asset-id": strconv.Itoa(i)})
+				}
+				return ledger.Record{"assets": rows}, 200
+			}
+			calls.Add(1)
+			<-release
+			return nil, 503
+		})
+		page := func() {
+			result, err := service.Lookup(t.Context(), explorer.Lookup{Resource: "accounts", ID: zeroAddress, Collection: "assets"})
+			if err != nil || len(ledger.List(result["assets"])) != 25 {
+				t.Error(result, err)
+			}
+		}
+		done := make(chan struct{})
+		go func() { defer close(done); page() }()
+		synctest.Wait()
+		page()
+		if calls.Load() != 3 {
+			t.Fatal(calls.Load())
+		}
+		close(release)
+		<-done
+		page()
+		if calls.Load() != 3 {
+			t.Fatal("outage retries", calls.Load())
+		}
+		time.Sleep(3 * time.Second)
+		page()
+		if calls.Load() != 6 {
+			t.Fatal("recovery probes", calls.Load())
+		}
+	})
 }

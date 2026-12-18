@@ -49,7 +49,7 @@ func (b *breaker) finish(gen uint64, now time.Time, status int, delay time.Durat
 	if b.failures >= 3 {
 		b.generation++
 		pause := min(time.Minute, 5*time.Second<<min(4, b.failures-3))
-		b.until = now.Add(max(delay, pause))
+		b.until = now.Add(min(time.Minute, max(delay, pause)))
 	}
 }
 

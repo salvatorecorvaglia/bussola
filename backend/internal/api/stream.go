@@ -3,11 +3,11 @@ package api
 import (
 	"context"
 	"encoding/json"
-	"maps"
 	"net/http"
 	"sync"
 	"time"
 
+	"bussola/internal/explorer"
 	"bussola/internal/ledger"
 )
 
@@ -17,34 +17,34 @@ type snapshotFrame struct {
 	full, compact func() []byte
 }
 
-func newFrame(data ledger.Record, status int) *snapshotFrame {
+func newFrame(data *explorer.Dashboard, err error) *snapshotFrame {
 	return &snapshotFrame{
-		full: sync.OnceValue(func() []byte { return encodeFrame(data, status) }),
+		full: sync.OnceValue(func() []byte { return encodeFrame(data, err) }),
 		compact: sync.OnceValue(func() []byte {
 			if data == nil {
-				return encodeFrame(nil, status)
+				return encodeFrame(nil, err)
 			}
-			summary := maps.Clone(data)
-			if rows := ledger.List(data["transactions"]); rows != nil {
+			summary := *data
+			if rows := data.Transactions; rows != nil {
 				items := make([]any, len(rows))
 				for i, raw := range rows {
 					tx := ledger.Object(raw)
 					item := ledger.Record{}
-					for _, key := range []string{"id", "sender", "tx-type", "operation", "confirmed-round"} {
+					for _, key := range []string{"id", "sender", "tx-type", "operation", "created-asset-index", "created-application-index", "confirmed-round"} {
 						if value, ok := tx[key]; ok {
 							item[key] = value
 						}
 					}
 					items[i] = item
 				}
-				summary["transactions"] = items
+				summary.Transactions = items
 			}
-			return encodeFrame(summary, status)
+			return encodeFrame(&summary, err)
 		}),
 	}
 }
-func encodeFrame(data ledger.Record, status int) []byte {
-	if status == 200 {
+func encodeFrame(data *explorer.Dashboard, err error) []byte {
+	if err == nil {
 		if body, err := json.Marshal(data); err == nil {
 			return append(append([]byte("data: "), body...), '\n', '\n')
 		}
@@ -61,11 +61,11 @@ type hub struct {
 	latest     *snapshotFrame
 	cancel     context.CancelFunc
 	generation uint64
-	poll       func(context.Context) (ledger.Record, int)
+	poll       func(context.Context) (*explorer.Dashboard, error)
 	interval   time.Duration
 }
 
-func newHub(poll func(context.Context) (ledger.Record, int)) *hub {
+func newHub(poll func(context.Context) (*explorer.Dashboard, error)) *hub {
 	return &hub{limit: 512, peers: make(map[string]int), lifecycle: make(chan struct{}, 1), clients: make(map[chan *snapshotFrame]struct{}), poll: poll, interval: 3500 * time.Millisecond}
 }
 
@@ -117,12 +117,12 @@ func (h *hub) run(ctx context.Context, generation uint64) {
 	defer ticker.Stop()
 	for {
 		attempt, cancel := context.WithTimeout(ctx, 15*time.Second)
-		data, status := h.poll(attempt)
+		data, err := h.poll(attempt)
 		cancel()
 		if ctx.Err() != nil {
 			return
 		}
-		frame := newFrame(data, status)
+		frame := newFrame(data, err)
 		h.mu.Lock()
 		if generation != h.generation || len(h.clients) == 0 {
 			h.mu.Unlock()

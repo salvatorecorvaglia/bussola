@@ -53,7 +53,7 @@ func TestReadiness(t *testing.T) {
 					return nil, 404
 				}
 			})
-			d, status := service.Ready(t.Context())
+			d, status := wireResult(service.Ready(t.Context()))
 			if tc.ready {
 				if status != 200 || d["ready"] != true || d["network"] != "testnet" {
 					t.Errorf("unexpected readiness: %d %v", status, d)
@@ -83,7 +83,7 @@ func TestReadinessSharedDeadline(t *testing.T) {
 			return nil, 504
 		})
 		start := time.Now()
-		if _, status := service.Ready(t.Context()); status != 503 || time.Since(start) != 4*time.Second {
+		if _, status := wireResult(service.Ready(t.Context())); status != 503 || time.Since(start) != 4*time.Second {
 			t.Errorf("status=%d elapsed=%v", status, time.Since(start))
 		}
 	})

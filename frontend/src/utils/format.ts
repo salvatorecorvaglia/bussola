@@ -24,10 +24,11 @@ export function target(v: string) {
 		return "nfd";
 	return "";
 }
-export function utcTime(seconds: string) {
-	if (target(seconds) !== "number") return "—";
+export function timestampISO(seconds: string) {
+	if (target(seconds) !== "number") return;
 	const date = new Date(Number(seconds) * 1000);
-	return Number.isFinite(date.getTime())
-		? date.toISOString().slice(11, 19)
-		: "—";
+	return Number.isFinite(date.getTime()) ? date.toISOString() : undefined;
+}
+export function utcTime(seconds: string) {
+	return timestampISO(seconds)?.split("T")[1].slice(0, 8) ?? "—";
 }

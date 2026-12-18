@@ -1,9 +1,15 @@
 // @vitest-environment jsdom
+
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
+import { acceptsRound } from "../../../frontend/src/api/freshness.ts";
 import {
 	dashboard,
 	dashboardStream,
+	validApiError,
+	validDashboard,
+	validGroup,
+	validHoldingPage,
 } from "../../../frontend/src/api/generated.ts";
 import { useData } from "../../../frontend/src/api/useData.ts";
 
@@ -49,6 +55,14 @@ test("new frames supersede pending HTTP, hidden or paused streams stay closed", 
 		await response.promise;
 	});
 	expect(result.current.data.round).toBe("10");
+	http.mockImplementationOnce(async () =>
+		Response.json({ round: "9", stake: null }),
+	);
+	await act(async () => {
+		await result.current.reload();
+	});
+	expect(result.current.data.round).toBe("10");
+	expect(result.current.error).toContain("Older");
 	function visibility(value: boolean) {
 		hidden.mockReturnValue(value);
 		act(() => {
@@ -62,7 +76,7 @@ test("new frames supersede pending HTTP, hidden or paused streams stay closed", 
 	rerender(true);
 	visibility(true);
 	visibility(false);
-	expect(http).toHaveBeenCalledOnce();
+	expect(http).toHaveBeenCalledTimes(2);
 	act(() => sources[1].onmessage?.(frame("11")));
 	expect(result.current.data.round).toBe("10");
 	rerender(false);
@@ -70,4 +84,64 @@ test("new frames supersede pending HTTP, hidden or paused streams stay closed", 
 	expect(result.current.data.round).toBe("12");
 	unmount();
 	expect(sources[2].close).toHaveBeenCalledOnce();
+});
+
+test("dashboard timestamps and page constraints", () => {
+	expect
+		.soft(validDashboard({ round: "1", stake: null, asOf: "bad" }))
+		.toBe(false);
+	expect.soft(validHoldingPage({})).toBe(false);
+	expect(
+		validHoldingPage({ assets: null, "next-token": "a".repeat(2049) }),
+	).toBe(false);
+});
+test("pause before first frame and retry interrupted initialization", async () => {
+	vi.stubGlobal(
+		"EventSource",
+		class extends EventTarget {
+			close() {}
+		},
+	);
+	const http = vi.fn(async () => Response.json({ round: "10", stake: null }));
+	vi.stubGlobal("fetch", http);
+	const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+	const { result, rerender } = renderHook(
+		(paused: boolean) =>
+			useData(dashboard(), paused ? undefined : dashboardStream(), paused),
+		{ initialProps: false },
+	);
+	rerender(true);
+	expect(http).toHaveBeenCalledOnce();
+	for (const value of [true, false]) {
+		hidden.mockReturnValue(value);
+		await act(async () => {
+			document.dispatchEvent(new Event("visibilitychange"));
+		});
+	}
+	expect(http).toHaveBeenCalledTimes(2);
+	expect(result.current.data.round).toBe("10");
+	http.mockImplementation(async () =>
+		Response.json({ round: "8", stake: null }),
+	);
+	await act(async () => {
+		await result.current.reload();
+	});
+	expect(result.current.data.round).toBe("10");
+});
+
+test("round comparisons retain uint64 precision and accept corrections", () => {
+	expect(acceptsRound(9007199254740993n, { round: "9007199254740992" })).toBe(
+		false,
+	);
+	expect(acceptsRound(9007199254740993n, { round: "9007199254740993" })).toBe(
+		true,
+	);
+	expect(
+		validDashboard({ round: "1", stake: null, asOf: "2026-02-30T00:00:00Z" }),
+	).toBe(false);
+	expect(
+		validDashboard({ round: "1", stake: null, asOf: "2026-02-28T00:00:00Z" }),
+	).toBe(true);
+	expect(validApiError({ code: 600, error: "bad" })).toBe(false);
+	expect(validGroup({ transactions: [] })).toBe(false);
 });

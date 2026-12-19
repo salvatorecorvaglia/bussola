@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Add a GitHub Pages site with a sample Algorand block explorer and a Docker
+  quick start.
+
 ## [1.1.0] - 2026-12-19
 
 ### Security

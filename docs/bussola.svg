@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-labelledby="title">
+  <title id="title">Bussola</title>
+  <defs>
+    <linearGradient id="background" x2="0.35" y2="1">
+      <stop stop-color="#382326"/>
+      <stop offset="1" stop-color="#140f11"/>
+    </linearGradient>
+    <linearGradient id="rim" x2="0.7" y2="1">
+      <stop stop-color="#ff6359"/>
+      <stop offset="1" stop-color="#bd1716"/>
+    </linearGradient>
+  </defs>
+  <rect x="32" y="32" width="960" height="960" rx="216" fill="url(#background)"/>
+  <g transform="translate(512 512)">
+    <circle r="334" fill="none" stroke="url(#rim)" stroke-width="68"/>
+    <path d="M0-268v44 M268 0h-44 M0 268v-44 M-268 0h44" fill="none" stroke="#ffd0cc" stroke-width="24" stroke-linecap="round"/>
+    <g transform="rotate(39)">
+      <path fill="#ff6359" d="M0-286 94 0H-94Z"/>
+      <path fill="#fff0ef" d="M0 286 94 0H-94Z"/>
+      <path fill="#60131b" opacity=".21" d="M0-286 94 0 0 286Z"/>
+      <circle r="39" fill="#281a1c"/>
+      <circle r="16" fill="#fff0ef"/>
+    </g>
+  </g>
+</svg>

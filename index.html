@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bussola — Self-hosted Algorand block explorer</title>
+<meta name="description" content="Explore Algorand MainNet and TestNet with Bussola. Preview sample blocks, then run your own explorer with Docker Compose.">
+<link rel="icon" href="bussola.svg">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <strong><img src="bussola.svg" width="44" height="44" alt="">Bussola</strong>
+  <nav>
+    <a href="https://github.com/salvatorecorvaglia/bussola#readme">Docs</a>
+    <a href="https://github.com/salvatorecorvaglia/bussola/releases">Releases</a>
+    <a href="https://github.com/salvatorecorvaglia/bussola">GitHub ↗</a>
+  </nav>
+</header>
+<main>
+<section>
+  <div>
+    <small>Self-hosted block explorer</small>
+    <h1>Bussola</h1>
+    <h2>Explore Algorand on your own server.</h2>
+    <p>Follow blocks on MainNet and TestNet, inspect transactions and search by address, transaction ID or .algo name.</p>
+    <a class="start" href="#start">Run with Docker ↓</a>
+    <a class="alt" href="https://github.com/salvatorecorvaglia/bussola#configuration">Configuration ↗</a>
+  </div>
+  <figure>
+    <figcaption>Block activity <span>Sample data</span></figcaption>
+    <div class="tabs" role="group" aria-label="Sample network">
+      <button aria-pressed="true">MainNet</button>
+      <button aria-pressed="false">TestNet</button>
+    </div>
+    <table>
+      <thead><tr><th>Round</th><th>Transactions</th><th>Interval</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <output></output>
+  </figure>
+</section>
+<section id="start">
+  <div>
+    <small>Quick start</small>
+    <h2>Run Bussola locally</h2>
+    <p>With Git and Docker Compose installed, run these commands in a terminal. Once the service starts, open <a href="http://localhost:8080">localhost:8080</a> and select a network.</p>
+  </div>
+  <div class="shell">
+    <div><small>Terminal</small><button id="copy" aria-live="polite">Copy</button></div>
+    <pre>git clone https://github.com/salvatorecorvaglia/bussola.git
+cd bussola
+docker compose up --build</pre>
+  </div>
+</section>
+</main>
+<footer>Bussola · MIT License <a href="https://github.com/salvatorecorvaglia/bussola/releases/latest">Latest release ↗</a></footer>
+<script>
+const samples = [
+  [[51428301,42,19,7],[51428300,23,11,3],[51428299,50,5,14],[51428298,21,32,1]],
+  [[42830912,6,2,1],[42830911,2,1,1],[42830910,8,2,0],[42830909,3,7,2]]
+]
+const buttons = document.querySelectorAll('.tabs button')
+const body = document.querySelector('tbody')
+function render(index) {
+  buttons.forEach((button,i) => button.setAttribute('aria-pressed',i === index))
+  body.replaceChildren()
+  samples[index].forEach(([round,payments,apps,assets],i) => {
+    const row = body.insertRow()
+    const link = document.createElement('button')
+    link.textContent = '#' + round
+    row.insertCell().append(link)
+    row.insertCell().textContent = payments + apps + assets
+    row.insertCell().textContent = ['2.8 s','2.9 s','2.8 s','2.7 s'][i]
+    link.onclick = () => {
+      body.querySelectorAll('button').forEach(item => item.setAttribute('aria-pressed',item === link))
+      document.querySelector('output').textContent = '#' + round + ' · Payments ' + payments + ' · App calls ' + apps + ' · Asset transfers ' + assets
+    }
+  })
+  body.querySelector('button').click()
+}
+buttons.forEach((button,i) => button.onclick = () => render(i))
+render(0)
+const copy = document.querySelector('#copy')
+const commands = document.querySelector('pre')
+let timer
+copy.onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(commands.textContent)
+    copy.textContent = 'Copied'
+  } catch {
+    getSelection().selectAllChildren(commands)
+    copy.textContent = 'Selected'
+  }
+  clearTimeout(timer)
+  timer = setTimeout(() => copy.textContent = 'Copy',1800)
+}
+</script>
+</body>
+</html>

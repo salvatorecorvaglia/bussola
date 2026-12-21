@@ -12,6 +12,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Add a GitHub Pages site with a sample Algorand block explorer and a Docker
   quick start.
 
+### Changed
+
+- Require Node.js `24.15.0` or later for the frontend.
+- Deploy the GitHub Pages site from `site/` with GitHub Actions.
+
 ## [1.1.0] - 2026-12-19
 
 ### Security

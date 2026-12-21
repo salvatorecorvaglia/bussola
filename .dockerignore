@@ -40,7 +40,7 @@ Thumbs.db
 # Project docs and local tooling
 README.md
 LICENSE
-docker-compose.yml
+compose.yaml
 
 # AI tools and agents
 .openai/

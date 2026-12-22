@@ -16,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Require Node.js `24.15.0` or later for the frontend.
 - Deploy the GitHub Pages site from `site/` with GitHub Actions.
+- Rename the Docker Compose file to `compose.yaml` and update the Docker build
+  ignore rules to match.
 
 ## [1.1.0] - 2026-12-19
 

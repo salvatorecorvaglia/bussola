@@ -47,7 +47,7 @@ jobs:
       - name: Check frontend
         working-directory: frontend
         run: |
-          pnpm exec biome check .
+          pnpm lint
           pnpm test:coverage
           pnpm build
           pnpm audit

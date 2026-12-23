@@ -104,11 +104,11 @@ To run a focused Go test, pass arguments to the runner, for example
 so this skips the default Node tests, `go vet`, and race flags.
 
 For frontend formatting and linting, use Biome with the existing configuration
-in [frontend/biome.json](frontend/biome.json):
+in [biome.json](biome.json):
 
 ```sh
 cd frontend
-pnpm exec biome check .
+pnpm lint
 (cd ../tests && ../frontend/node_modules/.bin/biome check frontend go-overlay.mjs)
 ```
 

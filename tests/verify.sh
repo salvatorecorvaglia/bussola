@@ -9,7 +9,7 @@ backend_checks() {
 }
 frontend_checks() (
   cd frontend
-  pnpm exec biome check .
+  pnpm lint
   pnpm check:api
   pnpm test:coverage
   pnpm build

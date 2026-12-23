@@ -13,6 +13,8 @@
 		"dev": "vite",
 		"gen:api": "node generate.mjs",
 		"check:api": "node generate.mjs --check",
+		"lint": "cd .. && biome check biome.json frontend",
+		"format": "cd .. && biome format --write biome.json frontend",
 		"test": "../tests/frontend/run.sh unit",
 		"test:coverage": "../tests/frontend/run.sh unit --coverage --coverage.include='frontend/src/**' --coverage.reportsDirectory=.cache/coverage",
 		"test:browser": "../tests/frontend/run.sh browser",
@@ -29,7 +31,7 @@
 	},
 	"devDependencies": {
 		"@axe-core/playwright": "^4.14.1",
-		"@biomejs/biome": "^2.6.11",
+		"@biomejs/biome": "^2.6.12",
 		"@playwright/test": "^1.66.1",
 		"@tailwindcss/vite": "^4.3.5",
 		"@testing-library/react": "^16.3.3",

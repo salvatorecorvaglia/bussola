@@ -3,4 +3,5 @@ allowBuilds:
 minimumReleaseAgeExclude:
   - react-router-dom@7.18.8
   - react-router@7.18.8
+  - lucide-react@1.96.0
 verifyDepsBeforeRun: false

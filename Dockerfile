@@ -7,7 +7,7 @@ COPY frontend/ .
 COPY resources/bussola.svg /resources/bussola.svg
 COPY backend/internal/api/openapi.json /backend/internal/api/openapi.json
 RUN pnpm check:api && pnpm build
-FROM golang:1.26.12-alpine@sha256:4d2cf55d41880773be5cf6ad35fbdd53d3555d44e476a7892594482eac973bbe AS build
+FROM golang:1.27.5-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS build
 WORKDIR /go/src/bussola
 COPY backend/ .
 COPY --from=ui /ui/dist/ web/

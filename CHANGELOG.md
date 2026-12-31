@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Build the Docker image with Node.js 26 and Go 1.27.5.
+- Exclude local credentials, data, and Git history from the Docker build
+  context.
+- Update pnpm to `12.31.0` and Biome to `2.6.12`.
+
 ## [1.2.0] - 2026-12-23
 
 ### Added

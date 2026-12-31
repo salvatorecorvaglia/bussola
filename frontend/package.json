@@ -21,10 +21,10 @@
 		"test:contract": "../tests/frontend/run.sh contract"
 	},
 	"dependencies": {
-		"@fontsource-variable/geist": "^6.0.1",
-		"@fontsource-variable/geist-mono": "^6.0.1",
+		"@fontsource-variable/geist": "^6.0.2",
+		"@fontsource-variable/geist-mono": "^6.0.2",
 		"@radix-ui/react-select": "^2.5.3",
-		"lucide-react": "^1.96.0",
+		"lucide-react": "^1.98.0",
 		"react": "^19.3.1",
 		"react-dom": "^19.3.1",
 		"react-router-dom": "^7.18.8"

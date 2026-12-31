@@ -1,48 +1,79 @@
-# Dependencies
-**/node_modules
-**/.pnpm-store
+# Keeps local secrets, data, and VCS history out of the build context so
+# they can't end up baked into cached/pushed builder-stage layers, and keeps
+# the context small.
 
-# Build outputs
-**/dist
-frontend/test-results/
-bin/
-backend/bussola
-backend/web/assets/
-backend/web/index.html
-*.tsbuildinfo
-
-# Caches
-.cache/
-
-# Go artifacts
-*.out
-
-# Environment files
+.git/
+.github/
+.agents/
+.codex/
+.aws/
+.kube/
+kubeconfig
+kubeconfig.*
+*.kubeconfig
 .env
 .env.*
 !.env.example
+!.env.*.example
+**/*.env
+
+# Dependencies & build output
+**/node_modules/
+node_modules/
+.pnpm-store/
+.vite/
+*.tsbuildinfo
+/bin/
+/dist/
+/web/dist/
+/web/coverage/
+/web/src/test-fixtures.json
+/web/src/test-fixtures.json.tmp
+/coverage/
+coverage.xml
+*.test
+*.out
+/test-results/
+/playwright-report/
+
+# Desktop artifacts (keep desktop/palette.css: the frontend build copies it)
+desktop/node_modules/
+desktop/dist/
+desktop/resources/
+desktop/test-results/
+desktop/release/
+desktop/runtime/
+desktop/.DS_Store
+
+# Python helpers
+__pycache__/
+*.py[cod]
+.venv/
 
 # Logs
 *.log
-npm-debug.log*
-pnpm-debug.log*
 
-# Version control, editor and OS files
-.git/
-.gitignore
-.dockerignore
-.DS_Store
-Thumbs.db
+# IDE / Editor files
 .idea/
 .vscode/
+.zed/
 *.swp
+*.swo
+*~
+*.sublime-project
+*.sublime-workspace
 
-# Project docs and local tooling
-README.md
-LICENSE
-compose.yaml
+# OS files
+.DS_Store
+.DS_Store?
+._*
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+.Spotlight-V100
+Trashes
 
-# AI tools and agents
+# AI tools & agents
 .openai/
 .chatgpt/
 gpt-config.json
@@ -51,16 +82,10 @@ openai.config.json
 .claude/
 claude.config.json
 claude-settings.json
-.prompts/
-.prompt-cache/
-.ai/
 .gemini/
-.antigravity/
-.antigravitycli/
 .copilot/
-.codex/
-.cagent/
 .cursor/
 .windsurf/
 .cline/
+.cagent/
 CLAUDE.md
